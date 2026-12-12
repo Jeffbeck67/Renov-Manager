@@ -50,3 +50,45 @@ td.n, th.n { text-align:right; white-space:nowrap; }
 .sheet .signatures { display:grid; grid-template-columns:1fr 1fr; gap:2rem; margin-top:2rem; break-inside:avoid; }
 .sheet .signatures div { border:1px solid var(--line); min-height:8rem; padding:.75rem; }
 @media print { body { background:#fff; } .no-print { display:none; } .sheet { margin:0; padding:0; max-width:none; } @page { margin:16mm; } }
+
+/* Dashboard overview */
+.dashboard { --dash-border:#e5e8ed; }
+.dashboard-heading,.section-heading { display:flex; justify-content:space-between; align-items:flex-start; gap:1rem; flex-wrap:wrap; }
+.dashboard-heading { margin:.25rem 0 1.25rem; }
+.dashboard-heading h1 { font-size:clamp(1.7rem,3vw,2.25rem); letter-spacing:-.04em; margin:.05rem 0 .25rem; }
+.eyebrow { color:#718096; font-size:.72rem; font-weight:800; letter-spacing:.12em; margin:0 0 .25rem; }
+.new-project summary { background:var(--brand); color:white; border-radius:8px; padding:.65rem .9rem; list-style:none; }
+.new-project summary::-webkit-details-marker { display:none; }
+.new-project[open] { width:min(100%,440px); }
+.new-project form { background:white; border:1px solid var(--line); padding:1rem; border-radius:10px; margin-top:.5rem; }
+.dashboard-stats { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:.8rem; margin-bottom:1.25rem; }
+.stat-card { background:#fff; border:1px solid var(--dash-border); border-radius:12px; padding:1rem; display:flex; flex-direction:column; gap:.3rem; min-width:0; }
+.stat-label { color:#687486; font-size:.85rem; font-weight:600; }
+.stat-card > strong { font-size:2rem; line-height:1.2; letter-spacing:-.04em; }
+.stat-card > strong small { font-size:1rem; color:#8a94a3; font-weight:500; }
+.stat-foot { color:#8490a0; font-size:.78rem; }
+.stat-alert > strong { color:var(--bad); }
+.mini-progress,.progress-track { height:7px; background:#edf0f4; border-radius:99px; overflow:hidden; }
+.mini-progress { margin:.2rem 0; }
+.mini-progress span,.progress-track span { display:block; height:100%; background:#4d8b72; border-radius:99px; transition:width .2s ease; }
+.section-heading { align-items:center; margin:0 0 .8rem; }
+.section-heading h2 { font-size:1.25rem; margin:0; }
+.dashboard-my-tasks { margin-bottom:1.5rem; }
+.dashboard-projects { margin-top:1.5rem; }
+.project-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.9rem; }
+.project-card { background:white; border:1px solid var(--dash-border); border-radius:12px; padding:1.1rem; text-decoration:none; color:var(--ink); min-width:0; transition:border-color .15s,transform .15s,box-shadow .15s; }
+.project-card:hover { border-color:#a9bdcf; transform:translateY(-2px); box-shadow:0 8px 24px #1c24300b; }
+.project-card-top,.project-progress-label,.project-card-bottom { display:flex; justify-content:space-between; align-items:center; gap:.6rem; }
+.project-arrow { color:#8995a5; font-size:1.1rem; }
+.project-card h3 { margin:.8rem 0 .2rem; font-size:1.1rem; }
+.project-meta { color:#778292; font-size:.85rem; margin:0 0 1.1rem; min-height:1.25rem; overflow-wrap:anywhere; }
+.project-progress-label { font-size:.82rem; color:#748091; margin-bottom:.4rem; }
+.project-progress-label strong { color:var(--ink); }
+.project-card-bottom { font-size:.78rem; color:#748091; margin-top:.65rem; flex-wrap:wrap; }
+.project-status.preparation { background:#f2e9d8; color:#795b20; }
+.project-status.en_cours { background:#e1edf9; color:#245d8c; }
+.project-status.receptionne { background:#e0f0e5; color:#24623c; }
+.project-status.archive { background:#eceef1; color:#586272; }
+.empty-state { text-align:center; padding:2.5rem 1rem; }
+@media(max-width:760px) { .dashboard-stats { grid-template-columns:repeat(2,minmax(0,1fr)); } .project-grid { grid-template-columns:1fr; } }
+@media(max-width:420px) { .stat-card { padding:.8rem; } .stat-card > strong { font-size:1.65rem; } }
