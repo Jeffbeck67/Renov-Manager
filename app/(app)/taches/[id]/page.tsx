@@ -35,7 +35,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
       <Notice q={await searchParams} />
       <section className="card stack">
         <p className="muted">
-          {tradeLabel(task.trade)} · priorité {PRIORITY[task.priority as keyof typeof PRIORITY].toLowerCase()} · {assignee}<br />
+          {tradeLabel(task.trade)} · priorité {(PRIORITY[task.priority as keyof typeof PRIORITY] ?? 'Normale').toLowerCase()} · {assignee}<br />
           Début {fmtDate(task.start_date)} · échéance {fmtDate(task.due_date)} · {task.estimated_hours === null ? '—' : fmtNumber(task.estimated_hours)} h estimées
         </p>
         {task.description && <p>{task.description}</p>}
