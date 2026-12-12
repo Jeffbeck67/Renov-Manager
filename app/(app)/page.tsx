@@ -4,7 +4,7 @@ import { ProjectFields } from '@/components/ProjectFields';
 import { Submit } from '@/components/Submit';
 import { TaskRows } from '@/components/TaskRows';
 import { requireCompany } from '@/lib/auth';
-import { PROJECT_STATUS, STATUS } from '@/lib/labels';
+import { PROJECT_STATUS } from '@/lib/labels';
 import { createProject } from './actions';
 
 type Task = { id: string; status: string; priority?: string; due_date?: string | null; title?: string };
