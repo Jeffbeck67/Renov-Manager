@@ -1,24 +1,4 @@
-import { Notice } from '@/components/Notice';
-import { Submit } from '@/components/Submit';
-import { requireManager } from '@/lib/auth';
-import { updateCompany } from '../actions';
-
-export default async function Page({ searchParams }: { searchParams: Promise<{ erreur?: string }> }) {
-  const { supabase, profile } = await requireManager();
-  const { data: c } = await supabase.from('companies').select('*').eq('id', profile.company_id).single();
-  return (
-    <>
-      <h1>Entreprise</h1>
-      <Notice q={await searchParams} />
-      <form action={updateCompany} className="card stack">
-        <p className="muted">Ces informations figurent sur les devis et les PV de réception.</p>
-        <label>Nom<input name="name" required defaultValue={c.name} /></label>
-        <label>Adresse<input name="address" defaultValue={c.address ?? ''} /></label>
-        <label>Immatriculation (SIRET, n° de TVA…)<input name="registration" defaultValue={c.registration ?? ''} /></label>
-        <label>Téléphone<input name="phone" defaultValue={c.phone ?? ''} /></label>
-        <label>E-mail<input type="email" name="email" defaultValue={c.email ?? ''} /></label>
-        <Submit>Enregistrer</Submit>
-      </form>
-    </>
-  );
-}
+import Link from 'next/link';import {redirect} from 'next/navigation';import {createClient} from '@/lib/supabase/server';import {Submit} from '@/components/Submit';import ManagerNav from '@/components/ManagerNav';
+async function session(){const db=await createClient();const {data:{user}}=await db.auth.getUser();if(!user)redirect('/connexion');const {data:m}=await db.from('memberships').select('workspace_id').eq('user_id',user.id).eq('active',true).eq('role','manager').limit(1).maybeSingle();if(!m)redirect('/interventions');return {db,w:m.workspace_id};}
+async function save(f:FormData){'use server';const {db,w}=await session(),g=(k:string)=>String(f.get(k)||'').trim();const r=await db.from('workspaces').update({name:g('name'),address:g('address')||null,registration:g('registration')||null,email:g('email')||null,phone:g('phone')||null}).eq('id',w).eq('settings_version',Number(g('version'))).select('id').single();redirect('/entreprise?'+new URLSearchParams(r.error?{erreur:'Enregistrement impossible. Vérifiez les données ou rechargez la page.'}:{ok:'1'}));}
+export default async function Page({searchParams}:{searchParams:Promise<{erreur?:string;ok?:string}>}){const {db,w}=await session();const q=await searchParams;const {data:c,error}=await db.from('workspaces').select('*').eq('id',w).single();return <div className="rm-workspace"><ManagerNav active="entreprise"/><div className="rm-content"><header className="rm-heading"><div><h1>Paramètres entreprise</h1><p>Coordonnées utilisées pour préremplir les nouveaux devis et les procès-verbaux.</p></div></header>{q.erreur&&<p role="alert" className="notice error">{q.erreur}</p>}{q.ok&&<p role="status" className="notice">Paramètres enregistrés.</p>}{error||!c?<p role="alert">Paramètres indisponibles.</p>:<section className="rm-panel"><form action={save} className="stack"><input type="hidden" name="version" value={c.settings_version}/><label>Nom de l’entreprise<input name="name" required maxLength={200} defaultValue={c.name}/></label><label>Adresse<textarea name="address" maxLength={1000} defaultValue={c.address||''}/></label><label>Immatriculation, SIRET, TVA<textarea name="registration" maxLength={500} defaultValue={c.registration||''}/></label><label>E-mail<input type="email" name="email" maxLength={254} defaultValue={c.email||''}/></label><label>Téléphone<input type="tel" name="phone" maxLength={100} defaultValue={c.phone||''}/></label><Submit className="rm-primary">Enregistrer</Submit></form><p className="muted">Les devis déjà enregistrés conservent leurs coordonnées historiques.</p></section>}<Link href="/">Retour au tableau de bord</Link></div></div>;}
