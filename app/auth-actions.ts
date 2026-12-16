@@ -23,7 +23,7 @@ export async function signUp(f: FormData) {
   });
   if (error) fail('/inscription', error.message);
   if (data.session) redirect(next);
-  redirect('/connexion?info=' + encodeURIComponent('Compte créé. Confirmez votre adresse avec le lien reçu par e-mail.'));
+  redirect('/connexion?info=' + encodeURIComponent('Si cette adresse est nouvelle, un email de confirmation peut vous être envoyé. Si vous avez déjà un compte, connectez-vous ou utilisez « Mot de passe oublié ».'));
 }
 
 export async function signOut() {
