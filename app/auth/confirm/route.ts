@@ -12,6 +12,7 @@ export async function GET(request: NextRequest) {
     if (!error) return NextResponse.redirect(new URL(next, SITE_URL));
   }
   const url = new URL('/connexion', SITE_URL);
+  url.searchParams.set('next', next);
   url.searchParams.set('erreur', 'Lien invalide ou expiré. Essayez de vous connecter.');
   return NextResponse.redirect(url);
 }

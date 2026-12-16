@@ -1,31 +1,14 @@
 import Link from 'next/link';
-import { acceptInvitation } from '@/app/bienvenue/actions';
+import { redirect } from 'next/navigation';
 import { Notice } from '@/components/Notice';
 import { Submit } from '@/components/Submit';
 import { createClient } from '@/lib/supabase/server';
-
-export default async function Page({ params, searchParams }: { params: Promise<{ token: string }>; searchParams: Promise<{ erreur?: string }> }) {
-  const { token } = await params;
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  const next = encodeURIComponent(`/invitation/${token}`);
-  return (
-    <main className="narrow">
-      <h1>Invitation</h1>
-      <Notice q={await searchParams} />
-      {user ? (
-        <form action={acceptInvitation} className="card stack">
-          <input type="hidden" name="token" value={token} />
-          <p>Connecté en tant que <strong>{user.email}</strong>.</p>
-          <Submit>Rejoindre l’entreprise</Submit>
-        </form>
-      ) : (
-        <div className="card stack">
-          <p>Créez un compte (ou connectez-vous) avec l’adresse e-mail qui a été invitée.</p>
-          <Link className="button" href={`/inscription?next=${next}`}>Créer un compte</Link>
-          <Link href={`/connexion?next=${next}`}>J’ai déjà un compte</Link>
-        </div>
-      )}
-    </main>
-  );
+import {isInvitationToken} from '@/lib/invitation-token';
+export const metadata={robots:{index:false,follow:false},referrer:'no-referrer' as const};
+async function accept(f:FormData){'use server';const token=f.get('token');if(!isInvitationToken(token))redirect('/connexion?erreur=Invitation+invalide');const path='/invitation/'+token;const db=await createClient();const {data:{user}}=await db.auth.getUser();if(!user)redirect('/connexion?next='+encodeURIComponent(path));const r=await db.rpc('accept_artisan_invite_token',{p_token:token});if(r.error)redirect(path+'?erreur='+encodeURIComponent(r.error.message));redirect(r.data==='manager'?'/':'/interventions');}
+async function switchAccount(f:FormData){'use server';const token=f.get('token');const db=await createClient();await db.auth.signOut();redirect('/connexion'+(isInvitationToken(token)?'?next='+encodeURIComponent('/invitation/'+token):''));}
+export default async function Page({params,searchParams}:{params:Promise<{token:string}>;searchParams:Promise<{erreur?:string}>}){
+ const {token}=await params;const q=await searchParams;if(!isInvitationToken(token))return <main className="narrow"><h1>Invitation invalide</h1><p>Demandez un nouveau lien à votre Manager.</p><Link href="/connexion">Connexion</Link></main>;
+ const db=await createClient();const {data:{user}}=await db.auth.getUser();const next=encodeURIComponent('/invitation/'+token);
+ return <main className="narrow"><h1>Bienvenue dans votre équipe !</h1><p>Renov Manager · Invitation personnelle</p><Notice q={q}/>{user?<div className="card stack"><p>Vous êtes connecté avec <strong>{user.email}</strong>.</p><p>Vérifiez que cette adresse correspond à celle invitée. Le rôle défini par votre Manager sera attribué lors de l’acceptation.</p><form action={accept}><input type="hidden" name="token" value={token}/><Submit>Rejoindre l’équipe</Submit></form><form action={switchAccount}><input type="hidden" name="token" value={token}/><Submit className="secondary">Utiliser un autre compte</Submit></form></div>:<div className="card stack"><p>Créez un compte ou connectez-vous avec l’adresse e-mail à laquelle le Manager a associé l’invitation. Une confirmation de cette adresse est obligatoire.</p><Link className="button" href={'/inscription?next='+next}>Créer mon compte</Link><Link href={'/connexion?next='+next}>J’ai déjà un compte</Link><p className="muted">Le lien est personnel et valable sept jours. Le rôle est déterminé par le Manager, pas par l’utilisateur.</p></div>}</main>;
 }

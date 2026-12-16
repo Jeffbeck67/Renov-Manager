@@ -21,9 +21,9 @@ export async function signUp(f: FormData) {
     password: String(f.get('password')),
     options: { data: { full_name: str(f, 'full_name') }, emailRedirectTo: `${SITE_URL}/auth/confirm?next=${encodeURIComponent(next)}` },
   });
-  if (error) fail('/inscription', error.message);
+  if (error) redirect('/inscription?'+new URLSearchParams({next,erreur:error.message}).toString());
   if (data.session) redirect(next);
-  redirect('/connexion?info=' + encodeURIComponent('Si cette adresse est nouvelle, un email de confirmation peut vous être envoyé. Si vous avez déjà un compte, connectez-vous ou utilisez « Mot de passe oublié ».'));
+  redirect('/connexion?'+new URLSearchParams({next,info:'Consultez votre messagerie pour confirmer votre adresse. Si vous avez déjà un compte, connectez-vous. Conservez votre lien d’invitation.'}).toString());
 }
 
 export async function signOut() {
