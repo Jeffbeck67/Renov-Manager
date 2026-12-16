@@ -1,0 +1,9 @@
+'use client';
+import {useState} from 'react';
+type Item={name:string;unit:string;coefficient:number;round_up:boolean;supplier?:string|null;reference?:string|null};
+export default function Editor({initial}:{initial:Item[]}){
+ const [rows,setRows]=useState(initial.map((x,i)=>({...x,key:i})));
+ const [next,setNext]=useState(initial.length);
+ function change(key:number,patch:Partial<Item>){setRows(old=>old.map(x=>x.key===key?{...x,...patch}:x))}
+ return <><h2>Matériel par unité de travail</h2>{rows.map(x=><fieldset key={x.key} style={{border:'1px solid #dbe2eb',borderRadius:8,padding:12,margin:0}}><div className="stack"><label>Désignation<input required value={x.name} onChange={e=>change(x.key,{name:e.target.value})}/></label><div className="grid"><label>Unité<input required value={x.unit} onChange={e=>change(x.key,{unit:e.target.value})}/></label><label>Coefficient<input type="number" min=".000001" step=".000001" required value={x.coefficient||''} onChange={e=>change(x.key,{coefficient:Number(e.target.value)})}/></label></div><label className="check"><input type="checkbox" checked={x.round_up} onChange={e=>change(x.key,{round_up:e.target.checked})} style={{width:18,minHeight:0,height:18}}/>Arrondir à l’unité supérieure</label><label>Fournisseur<input value={x.supplier||''} onChange={e=>change(x.key,{supplier:e.target.value})}/></label><label>Référence<input value={x.reference||''} onChange={e=>change(x.key,{reference:e.target.value})}/></label><button type="button" className="secondary" onClick={()=>setRows(old=>old.filter(r=>r.key!==x.key))}>Retirer</button></div></fieldset>)}<button type="button" className="secondary" onClick={()=>{setRows(old=>[...old,{key:next,name:'',unit:'pièce',coefficient:1,round_up:false}]);setNext(next+1)}}>+ Ajouter une fourniture</button><input type="hidden" name="materials" value={JSON.stringify(rows.map(({key,...x})=>x))}/></>;
+}
