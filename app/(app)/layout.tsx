@@ -1,21 +1,11 @@
 import Link from 'next/link';
 import { signOut } from '@/app/auth-actions';
-import { requireCompany } from '@/lib/auth';
+import { createClient } from '@/lib/supabase/server';
+import { redirect } from 'next/navigation';
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
-  const { isManager } = await requireCompany();
-  return (
-    <>
-      <header className="top">
-        <nav>
-          <Link href="/"><strong>Chantiers</strong></Link>
-          <Link href="/equipe">Équipe</Link>
-          {isManager && <Link href="/entreprise">Entreprise</Link>}
-          <Link href="/profil">Profil</Link>
-          <form action={signOut}><button>Déconnexion</button></form>
-        </nav>
-      </header>
-      <main>{children}</main>
-    </>
-  );
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) redirect('/connexion');
+  return <><header className="top"><nav><Link href="/"><strong>Renov Manager 0.1</strong></Link><form action={signOut}><button>Déconnexion</button></form></nav></header><main>{children}</main></>;
 }
