@@ -1,3 +1,4 @@
+import {workDays} from '@/lib/renov-calculations';
 import Link from 'next/link';
 import AddressField from './address-field';
 import TemplateFields from './template-fields';
@@ -120,7 +121,6 @@ export default async function Home({searchParams}:{searchParams:Promise<{erreur?
  const openTasks=tasks.filter(x=>x.status!=='done');
  // Estimate workload, not elapsed calendar time. Full planned duration until completion.
  const plannedWork=openTasks.filter(t=>active.some(p=>p.id===t.project_id));
- const workDays=(start:string,end:string)=>{const a=Date.parse(start+'T00:00:00Z'),b=Date.parse(end+'T00:00:00Z');if(!Number.isFinite(a)||!Number.isFinite(b)||b<a)return null;const n=Math.floor((b-a)/86400000)+1;let count=Math.floor(n/7)*5;for(let i=0;i<n%7;i++){const weekday=new Date(a+i*86400000).getUTCDay();if(weekday!==0&&weekday!==6)count++;}return count;};
  const estimates=plannedWork.map(t=>t.estimated_minutes?Number(t.estimated_minutes)/480:t.start_date&&t.end_date?workDays(t.start_date,t.end_date):null);
  const remainingDays=estimates.reduce<number>((sum,n)=>sum+(n??0),0);
  const unplannedCount=estimates.filter(n=>n===null).length;
