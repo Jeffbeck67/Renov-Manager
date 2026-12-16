@@ -1,10 +1,10 @@
 import Link from 'next/link';
 import {redirect} from 'next/navigation';
 import {createClient} from '@/lib/supabase/server';
-export default async function Photos({searchParams}:{searchParams:Promise<{task?:string}>}){
+export default async function Photos({searchParams}:{searchParams:Promise<{task?:string;project?:string}>}){
  const db=await createClient();const {data:{user}}=await db.auth.getUser();if(!user)redirect('/connexion');
  const q=await searchParams;
- if(!q.task)return <section className="rm-panel"><h1>Photos de chantier</h1><p>Sélectionnez une tâche.</p><Link href="/">Retour</Link></section>;
+ if(!q.task){const projects=await db.from('projects').select('id,name').order('name');const selected=projects.data?.find(p=>p.id===q.project);const tasks=selected?await db.from('tasks').select('id,title').eq('project_id',selected.id).order('title'):null;return <section className="rm-panel stack" style={{maxWidth:900,margin:'20px auto'}}><h1>Photos de chantier</h1><Link href="/">Retour</Link>{projects.error||tasks?.error?<p role="alert">Galerie indisponible.</p>:<><form method="get" className="grid"><label>Chantier<select name="project" defaultValue={selected?.id||''} required><option value="">Choisir un chantier</option>{(projects.data??[]).map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label><button>Afficher</button></form>{selected&&<><h2>{selected.name}</h2>{(tasks?.data??[]).map(t=><p key={t.id}><Link href={'/photos?task='+t.id}>{t.title} →</Link></p>)}{!tasks?.data?.length&&<p>Aucune tâche.</p>}</>}</>}</section>;}
  const {data:t,error}=await db.from('tasks').select('id,title,workspace_id').eq('id',q.task).maybeSingle();
  if(error||!t)return <section className="rm-panel"><h1>Tâche inaccessible</h1><Link href="/">Retour</Link></section>;
  const prefix=t.workspace_id+'/'+t.id;
