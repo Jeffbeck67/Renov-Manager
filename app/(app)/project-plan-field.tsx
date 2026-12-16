@@ -1,0 +1,14 @@
+'use client';
+import {useState} from 'react';
+import {projectPresets,type PlanStep} from '@/lib/project-presets';
+type Template={id:string;name:string;category:string;unit:string;version:number;minutes_per_unit:number};
+type Row=PlanStep&{selected:boolean;quantity:string;generate:boolean};
+export default function ProjectPlanField({templates}:{templates:Template[]}){
+ const [preset,setPreset]=useState(''),[rows,setRows]=useState<Row[]>([]);
+ const change=(id:string)=>{setPreset(id);setRows((projectPresets.find(p=>p.id===id)?.steps||[]).map(r=>({...r,selected:!r.optional,quantity:'',generate:false})));};
+ const patch=(i:number,v:Partial<Row>)=>setRows(old=>old.map((r,j)=>i===j?{...r,...v}:r));
+ const find=(r:Row)=>templates.find(t=>t.name===r.template&&t.category===r.phase);
+ const selected=rows.filter(r=>r.selected);
+ const payload=selected.map(r=>{const t=find(r);return {title:r.title,description:'Phase : '+r.phase,template_id:t?.id||null,version:t?.version||null,quantity:t&&r.quantity!==''?Number(r.quantity):null,generate:!!t&&r.quantity!==''&&r.generate}});
+ return <><label>Type de chantier<select value={preset} onChange={e=>change(e.target.value)}><option value="">Chantier personnalisé — sans tâches automatiques</option>{projectPresets.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label><input type="hidden" name="project_plan" value={JSON.stringify(payload)}/>{preset&&<fieldset className="stack" style={{border:'1px solid #d5dbe2',borderRadius:8,padding:12}}><legend>Tâches proposées ({selected.length})</legend><p className="muted">Décochez les travaux inutiles. Les quantités sont facultatives : sans métré, aucune durée ni commande de matériel n’est inventée.</p>{rows.map((r,i)=>{const t=find(r);return <div key={i} style={{padding:'8px 0',borderBottom:'1px solid #e4e9ef'}}><label className="check"><input type="checkbox" checked={r.selected} onChange={e=>patch(i,{selected:e.target.checked})} style={{width:18,minHeight:0,height:18,flexShrink:0}}/><span><small>{r.phase}</small><br/>{r.title}</span></label>{r.selected&&<><label>Intitulé<input value={r.title} required maxLength={250} onChange={e=>patch(i,{title:e.target.value})}/></label>{t&&<><label>Quantité ({t.unit})<input type="number" min=".001" max="1000000" step=".001" placeholder="À préciser" value={r.quantity} onChange={e=>patch(i,{quantity:e.target.value})}/></label>{r.quantity!==''&&<><small>{(Number(r.quantity)*Number(t.minutes_per_unit)/60).toLocaleString('fr-FR',{maximumFractionDigits:2})} h estimées</small><label className="check"><input type="checkbox" checked={r.generate} onChange={e=>patch(i,{generate:e.target.checked})} style={{width:18,minHeight:0,height:18}}/>Générer le matériel associé</label></>}</>}</>}</div>})}<p>Les tâches seront créées « À faire », sans dates ni artisan imposés.</p></fieldset>}</>;
+}

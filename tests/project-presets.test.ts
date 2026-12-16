@@ -1,0 +1,4 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {projectPresets} from '../lib/project-presets.ts';
+test('project presets unique',()=>assert.equal(new Set(projectPresets.map(p=>p.id)).size,projectPresets.length));
+test('each plan contains preparation and final control',()=>{for(const p of projectPresets){assert.ok(p.steps.some(s=>s.phase==='Préparation'));assert.ok(p.steps.some(s=>s.title==='Contrôle final du chantier'));assert.ok(p.steps.length<=80);}});
+test('bathroom contains removal, plumbing, waterproofing, wall and floor tiling, waste',()=>{const p=projectPresets.find(p=>p.id==='bathroom')!;for(const title of ['Dépose de sanitaires','Évacuation des gravats','Étanchéité sous carrelage en zones humides','Pose de carrelage au sol','Pose de faïence murale','Pose de canalisation d’alimentation'])assert.ok(p.steps.some(s=>s.title===title));});
