@@ -1,0 +1,1 @@
+export const labourPresets=[['2','2 h'],['4','½ journée'],['8','1 jour'],['16','2 jours'],['24','3 jours'],['40','1 semaine'],['80','2 semaines'],['120','3 semaines'],['160','1 mois'],['240','1,5 mois']] as const;
