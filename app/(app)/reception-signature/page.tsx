@@ -4,8 +4,8 @@ import { createClient } from '@/lib/supabase/server';
 import { printReceiptDate, receptionId, receptionOutcomes, receiptSignature, type ReceiptSnapshot, type SignedReceipt } from '@/lib/reception';
 import SigningForm from './signing-form';
 import { Submit } from '@/components/Submit';
-import { managerEmail, receptionMailConfig } from '@/lib/reception-email';
-import { deliverToSigningManager, type DeliveryRow } from '@/lib/reception-email-server';
+import { managerEmail } from '@/lib/reception-email';
+import { deliverToSigningManager, receptionDeliveryMode, type DeliveryRow } from '@/lib/reception-email-server';
 
 async function record(_state: string | null, form: FormData) {
  'use server';
@@ -21,13 +21,14 @@ async function record(_state: string | null, form: FormData) {
  const args={p_reception:id,p_hash:hash,p_outcome:decision,
     p_client:client,p_manager:manager,p_client_strokes:a,p_manager_strokes:b,p_consent:true};
  const send=get('send_manager')==='yes';
- const config=user.email_confirmed_at ? receptionMailConfig(user.email??null) : null;
+ const config=send ? await receptionDeliveryMode(user) : null;
  if(send&&(!config||config.recipient!==managerEmail(get('manager_delivery_address'))))
   return 'L’adresse manager ou la configuration a changé. Actualisez la page avant de confirmer l’envoi.';
  const result=send
-  ? await db.rpc('sign_reception_queue_manager_email',{...args,p_expected_manager_email:config!.recipient})
+  ? await db.rpc(config?.transport==='gmail'?'sign_reception_queue_gmail':'sign_reception_queue_manager_email',{...args,p_expected_manager_email:config!.recipient})
   : await db.rpc('record_reception_signature',args);
  if(result.error?.code==='40001')return 'Le document a changé depuis son ouverture. Actualisez la page et relisez-le avant de signer.';
+ if(result.error?.message==='manager_gmail_not_connected')return 'Reconnectez Gmail avant de demander l’envoi.';
  if(result.error?.message==='manager_address_changed')return 'L’adresse confirmée a changé. Actualisez la page.';
  if(result.error?.code==='22023')return 'La décision ne correspond pas à l’état des réserves. Vérifiez le dossier.';
  if(result.error)return 'Le PV n’a pas été enregistré. Vérifiez vos droits ou réessayez.';
@@ -48,11 +49,12 @@ function DeliveryStatus({delivery, pilot, id}: {delivery:DeliveryRow|null;pilot:
   ? 'Aucun envoi demandé pour cette version du PV.'
   : 'Envoi automatique non activé pour ce compte. Le PDF reste téléchargeable.'}</p>;
  const time=Date.now();
- const expired=delivery.attempts>=8||Boolean(delivery.first_attempt_at&&time-Date.parse(delivery.first_attempt_at)>=23*60*60*1000);
+ const expired=delivery.attempts>=8||Boolean(delivery.transport==='resend'&&delivery.first_attempt_at&&time-Date.parse(delivery.first_attempt_at)>=23*60*60*1000);
  const stuck=delivery.status==='sending'&&Boolean(delivery.last_attempt_at&&time-Date.parse(delivery.last_attempt_at)>=120_000);
- const retryable=Boolean(pilot===delivery.recipient&&!expired&&(delivery.status==='retryable'||delivery.status==='queued'||stuck));
+ const retryable=Boolean(pilot===delivery.recipient&&!expired&&(delivery.status==='retryable'||delivery.status==='queued'||(stuck&&delivery.transport==='resend')));
  const state=delivery.status==='accepted' ? 'Accepté par le service d’e-mail' : delivery.status==='rejected'
    ? 'Envoi refusé par le service d’e-mail'
+   : delivery.status==='uncertain'||(stuck&&delivery.transport==='gmail')?'Envoi Gmail non confirmé. Regardez dans vos messages envoyés avant tout nouvel envoi.'
    : expired?'Envoi non confirmé : relance automatique bloquée pour éviter un doublon'
    : delivery.status==='retryable'?'Envoi non confirmé, vous pouvez réessayer'
    : delivery.status==='sending'?'Envoi en cours, actualisez la page dans un instant':'Envoi en attente';
@@ -70,13 +72,14 @@ export default async function SignReception({searchParams}: {searchParams:Promis
  const db=await createClient();
  const {data:{user}}=await db.auth.getUser();
  if(!user)redirect('/connexion');
- const pilot=user.email_confirmed_at?receptionMailConfig(user.email??null)?.recipient??null:null;
- const [signedResult,previewResult,profileResult,deliveryResult]=await Promise.all([
+ const [signedResult,previewResult,profileResult,deliveryResult,mode]=await Promise.all([
   db.from('reception_signed_records').select('signed_at,outcome,signatory_client,signatory_manager,content_hash,snapshot').eq('reception_id',id).maybeSingle(),
   db.rpc('reception_signing_preview',{p_reception:id}),
   db.from('profiles').select('full_name').eq('id',user.id).maybeSingle(),
-  db.from('reception_manager_delivery').select('recipient,status,attempts,first_attempt_at,last_attempt_at,accepted_at').eq('reception_id',id).maybeSingle()
+  db.from('reception_manager_delivery').select('recipient,status,transport,attempts,first_attempt_at,last_attempt_at,accepted_at').eq('reception_id',id).maybeSingle(),
+  receptionDeliveryMode(user),
  ]);
+ const pilot=mode?.recipient??null;
  const preview=previewResult.data as {data:ReceiptSnapshot;hash:string}|null;
  const signed=signedResult.data as Omit<SignedReceipt,'client_signature'|'manager_signature'|'reception_id'>|null;
  const s=signed?.snapshot??preview?.data;
@@ -84,6 +87,7 @@ export default async function SignReception({searchParams}: {searchParams:Promis
  const back='/gestion?tab=reception&project='+s.project_id;
  return <main className="rm-panel stack" style={{maxWidth:820,margin:'20px auto'}}>
   <Link href={back}>← Réception du chantier</Link>
+  <Link href="/reception-gmail">Gérer l’envoi Gmail au manager</Link>
   <h1>{signed?'Procès-verbal de réception signé':'Relire et signer le procès-verbal'}</h1>
   <p><strong>{s.project}</strong>{s.address?' · '+s.address:''}</p>
   <p>Date de visite : {printReceiptDate(s.date)} · Entreprise : {s.company}</p>
@@ -100,7 +104,7 @@ export default async function SignReception({searchParams}: {searchParams:Promis
    <p>Enregistré le {new Date(signed.signed_at).toLocaleString('fr-FR',{timeZone:'Europe/Paris'})} par {signed.signatory_client} et {signed.signatory_manager}.</p>
    <Link href={'/api/reception-pdf?id='+id} className="rm-primary">Télécharger le PV signé (PDF)</Link>
    <p className="muted">Version figée. Aucun envoi au client.</p>
-   <DeliveryStatus delivery={deliveryResult.data as DeliveryRow|null} pilot={pilot} id={id}/>
+   <DeliveryStatus delivery={deliveryResult.data as DeliveryRow|null} pilot={!deliveryResult.data||deliveryResult.data.transport===mode?.transport?pilot:null} id={id}/>
   </section>:preview&&<SigningForm id={id} hash={preview.hash} client={s.client??''} manager={profileResult.data?.full_name??''}
    hasOpenReserves={s.reserves.some(v=>!v.resolved_at)} managerDelivery={deliveryResult.error ? null : pilot} save={record}/>}
  </main>;
