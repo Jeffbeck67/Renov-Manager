@@ -88,3 +88,17 @@ td.n, th.n { text-align:right; white-space:nowrap; }
 .rm-footer{display:flex;align-items:center;gap:16px;justify-content:flex-end;padding:12px 36px;color:#718096;font-size:11px;background:#fff;border-top:1px solid var(--rm-line)}.rm-footer>span:first-child{margin-right:auto;letter-spacing:.6px}.rm-footer button{font-size:11px;min-height:32px}
 @media(max-width:1100px){.rm-content{padding:24px}.rm-workspace{grid-template-columns:212px minmax(0,1fr)}.rm-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:760px){.rm-workspace{display:block}.rm-sidebar{padding:14px;gap:5px}.rm-brand{padding:0 4px 9px;font-size:19px}.rm-logo{width:33px;height:33px}.rm-nav-label,.rm-sidebar-bottom{display:none}.rm-sidebar nav{display:flex;gap:5px;overflow:auto;padding-bottom:3px}.rm-sidebar nav a{white-space:nowrap;gap:6px;padding:9px;font-size:12px;flex-shrink:0}.rm-sidebar nav a svg{width:16px;height:16px}.rm-content{padding:16px}.rm-topline{padding-bottom:12px}.rm-heading{align-items:flex-start;flex-wrap:wrap;margin:20px 0}.rm-heading h1{font-size:25px}.rm-heading p{font-size:12px}.rm-primary{font-size:12px}.rm-kpis{gap:10px}.rm-kpi{padding:12px}.rm-kpi-label{font-size:11px}.rm-kpi-label span{width:27px;height:27px}.rm-kpi>strong{font-size:28px}.rm-overview{grid-template-columns:1fr;gap:0}.rm-panel{padding:16px}.rm-kanban{grid-template-columns:1fr}.rm-footer{flex-wrap:wrap;justify-content:space-between;padding:12px 16px}.rm-footer>span:first-child{width:100%}.rm-modal{padding:20px}}
+
+.rm-todo-panel{max-width:740px}
+.rm-todo-add{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:12px;margin-bottom:20px}
+.rm-todo-add label,.rm-todo-add input{margin-bottom:0}
+.rm-todo-section+ .rm-todo-section{margin-top:24px}
+.rm-todo-list{list-style:none;padding:0;margin:0}
+.rm-todo-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--rm-line)}
+.rm-todo-row>span{overflow-wrap:anywhere}
+.rm-todo-row button{min-height:44px}
+.rm-todo-row .rm-todo-check{display:grid;place-items:center;width:44px;padding:0;color:var(--rm-navy);background:transparent}
+.rm-todo-check span{width:22px;height:22px;display:grid;place-items:center;border:1.5px solid currentColor;border-radius:4px;font-weight:700}
+.rm-todo-check[aria-checked=true] span{background:var(--rm-navy);color:white;border-color:var(--rm-navy)}
+.rm-todo-done{text-decoration:line-through;color:#516174}
+@media(max-width:480px){.rm-todo-add{grid-template-columns:1fr}.rm-todo-add button{justify-self:start;min-height:44px}.rm-todo-row .secondary{padding:8px}}

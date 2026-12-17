@@ -66,3 +66,7 @@ Node.js 22 ou plus.
 - Pas de mode hors connexion ; 15 Mo maximum par fichier.
 
 Les listes de matériel se modifient dans `lib/materials.ts`.
+
+### Liste personnelle « À faire »
+
+La page `/a-faire` propose une liste distincte des chantiers. Chaque compte ne peut lire et modifier que ses propres lignes. Pour l’activer sur une base de recette, appliquer `supabase/migrations/20261217104200_personal_todos.sql` avec le processus de migration de cet environnement. Ce script n’altère aucune table de chantier, de tâches ou de clients.

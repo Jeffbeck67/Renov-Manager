@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 : "${DATABASE_URL:?Définissez DATABASE_URL vers une base de test vide}"
-for f in tests/db/stubs.sql supabase/migrations/*.sql tests/db/rls.sql; do
+for f in tests/db/stubs.sql supabase/migrations/*.sql tests/db/rls.sql tests/db/personal_todos.sql; do
   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -q -o /dev/null -f "$f"
 done
 echo "Tests de sécurité réussis."
