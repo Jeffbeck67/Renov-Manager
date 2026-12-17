@@ -67,6 +67,8 @@ Node.js 22 ou plus.
 
 Les listes de matériel se modifient dans `lib/materials.ts`.
 
-### Liste personnelle « À faire »
+### Tâches indépendantes « À faire »
 
-La page `/a-faire` propose une liste distincte des chantiers. Artisans et managers peuvent créer des lignes depuis leur espace. Chaque compte ne peut lire et modifier que ses propres lignes. Pour l’activer sur une base de recette, appliquer `supabase/migrations/20261217104733_personal_todos.sql` avec le processus de migration de cet environnement. Ce script n’altère aucune table de chantier, de tâches ou de clients.
+Artisans et managers peuvent créer une tâche sans chantier depuis `/a-faire`. Un titre suffit. Avec « Assigner et planifier », le créateur peut l’assigner à un membre actif d’une équipe commune et/ou réserver un créneau (heure de Paris). La fin ou la durée est calculée. Une tâche non assignée reste privée ; une tâche assignée est visible par son créateur et la personne assignée. Les deux peuvent la cocher ; seul le créateur peut la modifier ou la supprimer.
+
+Sur le schéma Renov Manager actuel (avec `memberships` et `workspaces`), appliquer la migration `*_independent_task_planning.sql` après `20261217104733_personal_todos.sql`. Les tâches existantes sont conservées et aucune table de chantier n’est modifiée. Le schéma historique `0001_init.sql` seul ne suffit pas à réinstaller le site actuel.

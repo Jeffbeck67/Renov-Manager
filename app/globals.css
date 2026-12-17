@@ -107,3 +107,15 @@ td.n, th.n { text-align:right; white-space:nowrap; }
 .rm-heading-actions a{min-height:44px}
 .rm-heading-actions .rm-quick-todo{background:#fff;border-color:#aab8c7;color:var(--rm-navy)}
 .rm-heading-actions .rm-quick-todo:hover{background:#e8eff6}
+
+.rm-todo-options,.rm-todo-form-error{grid-column:1/-1}
+.rm-todo-options,.rm-todo-edit{color:var(--rm-navy)}
+.rm-todo-options summary,.rm-todo-edit summary{cursor:pointer;min-height:44px;line-height:1.45;padding:10px 0}
+.rm-todo-fields{display:grid;gap:8px;padding:12px;border:1px solid var(--rm-line);border-radius:8px}
+.rm-todo-fields select,.rm-todo-fields input{width:100%;margin-bottom:0}
+.rm-todo-dates{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr));gap:8px}
+.rm-todo-description{min-width:0;overflow-wrap:anywhere}
+.rm-todo-meta{display:block;color:#516174;line-height:1.4;margin-top:3px}
+.rm-todo-edit{grid-column:2/-1}
+.rm-todo-edit .rm-todo-add{margin-bottom:4px}
+.rm-todo-clear{justify-self:start}
