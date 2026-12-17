@@ -81,9 +81,9 @@ function TodoRows({ rows, heading, id }: { rows: Todo[]; heading: string; id: st
   );
 }
 
-export default async function PersonalTodos({ searchParams }: { searchParams: Promise<{ erreur?: string }> }) {
+export default async function PersonalTodos({ searchParams }: { searchParams: Promise<{ erreur?: string; nouvelle?: string }> }) {
   const { db, user } = await signedIn();
-  const { erreur } = await searchParams;
+  const { erreur, nouvelle } = await searchParams;
   const [{ data, error }, { data: membership }] = await Promise.all([
     db.from('personal_todos').select('id,title,is_done')
       .eq('user_id', user.id)
@@ -119,7 +119,7 @@ export default async function PersonalTodos({ searchParams }: { searchParams: Pr
               <form action={changeTodo} className="rm-todo-add">
                 <input type="hidden" name="action" value="add" />
                 <label htmlFor="todo-title">Nouvelle tâche
-                  <input id="todo-title" name="title" placeholder="Ex. Acheter des cartouches de silicone" maxLength={200} required />
+                  <input id="todo-title" name="title" placeholder="Ex. Acheter des cartouches de silicone" maxLength={200} autoFocus={nouvelle === '1'} required />
                 </label>
                 <Submit className="rm-primary">Ajouter</Submit>
               </form>
