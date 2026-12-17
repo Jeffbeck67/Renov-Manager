@@ -69,7 +69,7 @@ Les listes de matériel se modifient dans `lib/materials.ts`.
 
 ### Tâches indépendantes « À faire »
 
-Artisans et managers peuvent créer une tâche sans chantier depuis `/a-faire`. Un titre suffit. Avec « Assigner et planifier », le créateur peut l’assigner à un membre actif d’une équipe commune et/ou réserver un créneau (heure de Paris). La fin ou la durée est calculée. Une tâche non assignée reste privée ; une tâche assignée est visible par son créateur et la personne assignée. Les deux peuvent la cocher ; seul le créateur peut la modifier ou la supprimer.
+Artisans et managers peuvent créer une tâche sans chantier depuis `/a-faire`. Un titre suffit. Avec « Assigner et planifier », le créateur peut l’assigner à un membre actif d’une équipe commune ou à une fiche artisan active de cette équipe, et/ou réserver un créneau (heure de Paris). La fin ou la durée est calculée. Une tâche non assignée reste privée. Une tâche assignée sur une fiche reste visible seulement par le créateur jusqu’au rattachement d’un compte actif autorisé dans l’équipe. Les deux peuvent la cocher ; seul le créateur peut la modifier ou la supprimer.
 
 Sur le schéma Renov Manager actuel (avec `memberships` et `workspaces`), appliquer la migration `*_independent_task_planning.sql` après `20261217104733_personal_todos.sql`. Les tâches existantes sont conservées et aucune table de chantier n’est modifiée. Le schéma historique `0001_init.sql` seul ne suffit pas à réinstaller le site actuel.
 

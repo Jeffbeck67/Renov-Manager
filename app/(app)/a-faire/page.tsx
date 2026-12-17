@@ -28,18 +28,18 @@ async function saveTask(_previous: string | null, data: FormData) {
   const title = read('title'), id = read('id'), destination = read('destination');
   if (!title || Array.from(title).length > 200) return 'Saisissez un intitulé de 200 caractères maximum.';
   if (id && !uuid.test(id)) return messages.missing;
-  const [workspace, assignee, ...rest] = destination.split(':');
-  if (destination && (!uuid.test(workspace) || !uuid.test(assignee ?? '') || rest.length)) {
+  const [workspace, kind, assignee, ...rest] = destination.split(':');
+  if (destination && (!uuid.test(workspace) || !uuid.test(assignee ?? '') || (kind !== 'account' && kind !== 'artisan') || rest.length)) {
     return 'Choisissez une personne de votre équipe.';
   }
   const plan = taskPlan(read('start'), read('mode') || 'duration', read('duration'), read('end'));
   if (!plan) return 'Renseignez un début et une durée, ou un début et une fin postérieure (30 jours maximum).';
 
-  const result = await db.rpc('save_independent_task', {
+  const result = await db.rpc('save_independent_team_task', {
     p_id: id || null, p_title: title, p_workspace: workspace || null,
-    p_assignee: assignee || null, p_start: plan.start, p_end: plan.end,
+    p_target: assignee || null, p_kind: kind || null, p_start: plan.start, p_end: plan.end,
   });
-  if (result.error?.code === '22023') return 'Cette personne ne fait plus partie de votre équipe active.';
+  if (result.error?.code === '22023') return 'Ce collaborateur n’est plus disponible dans votre espace.';
   if (result.error) return messages.save;
   if (!result.data) return messages.missing;
   redirect(pagePath + '?enregistre=' + encodeURIComponent(crypto.randomUUID()));
@@ -74,8 +74,11 @@ function TodoRows({ rows, heading, id, userId, teammates }: {
       <ul className="rm-todo-list">
         {rows.map(todo => {
           const owner = todo.user_id === userId;
+          const assigned = Boolean(todo.assignee_id || todo.assignee_artisan_id);
           const member = teammates.find(person => person.workspace_id === todo.workspace_id
-            && person.user_id === (owner ? todo.assignee_id : todo.user_id));
+            && (owner && todo.assignee_artisan_id
+              ? person.kind === 'artisan' && person.target_id === todo.assignee_artisan_id
+              : person.kind === 'account' && person.user_id === (owner ? todo.assignee_id : todo.user_id)));
           const plan = taskPlan(todo.starts_at?.slice(0, 16) ?? '', 'end', '', todo.ends_at?.slice(0, 16) ?? '');
           return (
             <li key={todo.id} className="rm-todo-row">
@@ -87,8 +90,8 @@ function TodoRows({ rows, heading, id, userId, teammates }: {
               </form>
               <div className="rm-todo-description">
                 <span className={todo.is_done ? 'rm-todo-done' : undefined}>{todo.title}</span>
-                {todo.assignee_id && <small className="rm-todo-meta">{owner
-                  ? `Assignée à ${member?.display_name ?? 'un membre indisponible'}`
+                {assigned && <small className="rm-todo-meta">{owner
+                  ? `Assignée à ${member?.display_name ?? 'un membre indisponible'}${todo.assignee_artisan_id && member && !member.has_access ? ' · compte non rattaché' : ''}`
                   : `Assignée à vous${member ? ' par ' + member.display_name : ''}`}</small>}
                 {plan?.start && plan.end && plan.minutes && <small className="rm-todo-meta">
                   {displayTaskTime(plan.start)} → {displayTaskTime(plan.end)} · {displayTaskDuration(plan.minutes)}
@@ -102,7 +105,7 @@ function TodoRows({ rows, heading, id, userId, teammates }: {
               {owner && <details className="rm-todo-edit">
                 <summary>Modifier</summary>
                 <IndependentTaskForm task={{ id: todo.id, title: todo.title, workspace_id: todo.workspace_id,
-                  assignee_id: todo.assignee_id, starts_at: todo.starts_at, ends_at: todo.ends_at }}
+                  assignee_id: todo.assignee_id, assignee_artisan_id: todo.assignee_artisan_id, starts_at: todo.starts_at, ends_at: todo.ends_at }}
                   teammates={teammates} save={saveTask} />
               </details>}
             </li>
@@ -119,14 +122,13 @@ export default async function PersonalTodos({ searchParams }: {
   const { db, user } = await signedIn();
   const { erreur, nouvelle, enregistre } = await searchParams;
   const [{ data, error }, { data: membership }, directory] = await Promise.all([
-    db.from('personal_todos').select('id,title,is_done,user_id,workspace_id,assignee_id,starts_at,ends_at')
-      .or(`user_id.eq.${user.id},assignee_id.eq.${user.id}`)
+    db.from('personal_todos').select('id,title,is_done,user_id,workspace_id,assignee_id,assignee_artisan_id,starts_at,ends_at')
       .order('is_done', { ascending: true })
       .order('created_at', { ascending: false })
       .order('id', { ascending: true }),
     db.from('memberships').select('role').eq('user_id', user.id)
       .eq('active', true).eq('role', 'manager').limit(1).maybeSingle(),
-    db.rpc('independent_task_teammates'),
+    db.rpc('independent_task_team'),
   ]);
   const isManager = membership?.role === 'manager';
   const rows = (data ?? []) as Todo[], teammates = (directory.data ?? []) as Teammate[];

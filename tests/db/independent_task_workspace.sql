@@ -8,3 +8,10 @@ create table if not exists public.memberships(
   role text not null, active boolean not null default true,
   primary key (workspace_id, user_id)
 );
+create table if not exists public.artisans (
+ id uuid primary key,
+ workspace_id uuid not null references public.workspaces(id),
+ user_id uuid references auth.users(id),
+ name text not null,
+ active boolean not null default true
+);

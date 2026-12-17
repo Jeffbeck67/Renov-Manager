@@ -4,8 +4,10 @@ import { useActionState, useState } from 'react';
 import { Submit } from '@/components/Submit';
 import { displayTaskDuration, displayTaskTime, maxTaskMinutes, taskPlan } from '@/lib/independent-task-plan';
 
-export type Teammate = { workspace_id: string; workspace_name: string; user_id: string; display_name: string; role: string };
-export type EditableTask = { id: string; title: string; workspace_id: string | null; assignee_id: string | null; starts_at: string | null; ends_at: string | null };
+export type Teammate = { workspace_id: string; workspace_name: string; target_id: string; kind: 'account' | 'artisan';
+  user_id: string | null; display_name: string; role: string; has_access: boolean };
+const destinationKey = (member: Teammate) => [member.workspace_id, member.kind, member.target_id].join(':');
+export type EditableTask = { id: string; title: string; workspace_id: string | null; assignee_id: string | null; assignee_artisan_id: string | null; starts_at: string | null; ends_at: string | null };
 type SaveAction = (previous: string | null, form: FormData) => Promise<string | null>;
 
 export default function IndependentTaskForm({ teammates, save, task, autoFocus }: {
@@ -14,7 +16,9 @@ export default function IndependentTaskForm({ teammates, save, task, autoFocus }
   const [error, formAction] = useActionState(save, null);
   const titleId = task ? 'task-title-' + task.id : 'todo-title';
   const [title, setTitle] = useState(task?.title ?? '');
-  const [destination, setDestination] = useState(task?.workspace_id && task.assignee_id ? `${task.workspace_id}:${task.assignee_id}` : '');
+  const savedDestination = task?.workspace_id && (task.assignee_artisan_id || task.assignee_id)
+    ? [task.workspace_id, task.assignee_artisan_id ? 'artisan' : 'account', task.assignee_artisan_id || task.assignee_id].join(':') : '';
+  const [destination, setDestination] = useState(savedDestination);
   const [start, setStart] = useState(task?.starts_at?.slice(0, 16) ?? '');
   const initialEnd = task?.ends_at?.slice(0, 16) ?? '';
   const [end, setEnd] = useState(initialEnd);
@@ -22,12 +26,17 @@ export default function IndependentTaskForm({ teammates, save, task, autoFocus }
   const [duration, setDuration] = useState(String(taskPlan(start, 'end', '', initialEnd)?.minutes ?? ''));
   const plan = taskPlan(start, mode, duration, end);
   const groups = new Map<string, Teammate[]>();
+  const accounts = new Set(teammates.filter(m => m.kind === 'account').map(m => `${m.workspace_id}:${m.user_id}`));
   for (const member of teammates) {
+    // When both a fiche and a usable account exist, display the account once,
+    // but keep an already selected fiche editable.
+    if (member.kind === 'artisan' && member.user_id && accounts.has(`${member.workspace_id}:${member.user_id}`)
+      && destinationKey(member) !== savedDestination) continue;
     const group = groups.get(member.workspace_id);
     if (group) group.push(member);
     else groups.set(member.workspace_id, [member]);
   }
-  const person = teammates.find(member => destination === `${member.workspace_id}:${member.user_id}`);
+  const person = teammates.find(member => destination === destinationKey(member));
 
   return (
     <form action={formAction} className="rm-todo-add">
@@ -47,17 +56,18 @@ export default function IndependentTaskForm({ teammates, save, task, autoFocus }
               {Array.from(groups, ([id, members]) => (
                 <optgroup key={id} label={members[0].workspace_name}>
                   {members.map(member => (
-                    <option key={member.user_id} value={`${id}:${member.user_id}`}>
-                      {member.display_name} ({member.role === 'manager' ? 'Manager' : 'Artisan'})
+                    <option key={destinationKey(member)} value={destinationKey(member)}>
+                      {member.display_name} ({member.role === 'manager' ? 'Manager' : member.has_access ? 'Artisan' : 'Artisan, sans accès pour le moment'})
                     </option>
                   ))}
                 </optgroup>
               ))}
             </select>
           </label>
-          {!teammates.length && <small className="muted">Aucun autre compte actif dans votre équipe.</small>}
+          {!teammates.length && <small className="muted">Aucun autre collaborateur actif dans votre espace.</small>}
           <small className="muted" aria-live="polite">
-            {person ? `Visible par vous et ${person.display_name}.` : destination
+            {person ? (person.has_access ? `Visible par vous et ${person.display_name}.`
+              : 'Visible uniquement par vous jusqu’au rattachement d’un compte actif à cette fiche.') : destination
               ? 'Choisissez une autre personne ou rendez la tâche privée.'
               : 'Visible uniquement par vous.'}
           </small>
