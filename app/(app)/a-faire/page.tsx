@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import ManagerNav from '@/components/ManagerNav';
 import { Submit } from '@/components/Submit';
@@ -83,18 +84,23 @@ function TodoRows({ rows, heading, id }: { rows: Todo[]; heading: string; id: st
 export default async function PersonalTodos({ searchParams }: { searchParams: Promise<{ erreur?: string }> }) {
   const { db, user } = await signedIn();
   const { erreur } = await searchParams;
-  const { data, error } = await db.from('personal_todos').select('id,title,is_done')
-    .eq('user_id', user.id)
-    .order('is_done', { ascending: true })
-    .order('created_at', { ascending: false })
-    .order('id', { ascending: true });
+  const [{ data, error }, { data: membership }] = await Promise.all([
+    db.from('personal_todos').select('id,title,is_done')
+      .eq('user_id', user.id)
+      .order('is_done', { ascending: true })
+      .order('created_at', { ascending: false })
+      .order('id', { ascending: true }),
+    db.from('memberships').select('role').eq('user_id', user.id)
+      .eq('active', true).eq('role', 'manager').limit(1).maybeSingle(),
+  ]);
+  const isManager = membership?.role === 'manager';
   const rows = (data ?? []) as Todo[];
   const errorMessage = erreur && Object.hasOwn(messages, erreur) ? messages[erreur as keyof typeof messages] : null;
   const unavailable = error?.code === 'PGRST205' || error?.code === '42P01';
 
   return (
-    <div className="rm-workspace">
-      <ManagerNav active="personal-todos" />
+    <div className={isManager ? "rm-workspace" : "rm-todo-standalone"}>
+      {isManager && <ManagerNav active="personal-todos" />}
       <div className="rm-content">
         <header className="rm-heading">
           <div>
@@ -102,6 +108,7 @@ export default async function PersonalTodos({ searchParams }: { searchParams: Pr
             <h1>À faire</h1>
             <p>Votre liste personnelle, indépendante de vos chantiers.</p>
           </div>
+          {!isManager && <Link href="/interventions">← Mes interventions</Link>}
         </header>
         <section className="rm-panel rm-todo-panel" aria-label="Liste personnelle">
           {error ? (

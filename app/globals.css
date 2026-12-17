@@ -102,3 +102,4 @@ td.n, th.n { text-align:right; white-space:nowrap; }
 .rm-todo-check[aria-checked=true] span{background:var(--rm-navy);color:white;border-color:var(--rm-navy)}
 .rm-todo-done{text-decoration:line-through;color:#516174}
 @media(max-width:480px){.rm-todo-add{grid-template-columns:1fr}.rm-todo-add button{justify-self:start;min-height:44px}.rm-todo-row .secondary{padding:8px}}
+.rm-todo-standalone{max-width:820px;margin:auto}

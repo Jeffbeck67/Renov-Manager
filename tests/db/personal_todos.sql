@@ -41,11 +41,18 @@ begin
   if found then raise exception 'other user can update the list'; end if;
   delete from public.personal_todos;
   if found then raise exception 'other user can delete the list'; end if;
+  insert into public.personal_todos(title) values ('Récupérer du matériel');
+  if (select count(*) from public.personal_todos where title = 'Récupérer du matériel') <> 1 then
+    raise exception 'the second user should be able to create a personal item';
+  end if;
 end $$;
 
 select set_config('request.jwt.claims','{"sub":"04f793ff-f6a7-477b-9088-f63f520b581f"}',true);
 do $$
 begin
+  if exists (select 1 from public.personal_todos where title = 'Récupérer du matériel') then
+    raise exception 'first user can see the second list';
+  end if;
   delete from public.personal_todos where title = 'Acheter du silicone';
   if not found then raise exception 'owner should be able to delete their own item'; end if;
 end $$;

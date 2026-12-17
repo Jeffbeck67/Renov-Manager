@@ -36,7 +36,7 @@ export default async function Interventions({searchParams}:{searchParams:Promise
  if(a.error||m.error)return <p role="alert">Impossible de charger votre espace.</p>;
  const members=m.data??[], assignments=(a.data??[]).filter(x=>members.some(y=>y.workspace_id===x.workspace_id));
  const manager=members.some(x=>x.role==='manager');
- if(!assignments.length)return <section className="rm-panel" style={{margin:20}}><h1>Espace artisan</h1><p>Votre compte n’est pas encore associé à un artisan actif.</p>{manager&&<Link href="/">Retour Manager</Link>}</section>;
+ if(!assignments.length)return <section className="rm-panel" style={{margin:20}}><h1>Espace artisan</h1><p>Votre compte n’est pas encore associé à un artisan actif.</p><p><Link href="/a-faire">À faire (liste personnelle) →</Link></p>{manager&&<Link href="/">Retour Manager</Link>}</section>;
  const ids=assignments.map(x=>x.id);
  const result=await db.from('tasks').select('*').in('artisan_id',ids).order('start_date',{ascending:true,nullsFirst:false});
  if(result.error)return <p role="alert">{result.error.message}</p>;
@@ -47,7 +47,7 @@ export default async function Interventions({searchParams}:{searchParams:Promise
  const projects=p.data??[],reports=r.data??[],materials=mat.data??[],checks=quality.data??[],requests=req.data??[];
  const live=tasks.filter(t=>projects.some(x=>x.id===t.project_id&&x.status!=='archived'&&x.status!=='closed'));
  const visible=q.filter==='done'?live.filter(t=>t.status==='done'):live.filter(t=>t.status!=='done');
- return <div style={{maxWidth:760,margin:'auto',padding:'20px 16px 40px'}}><header className="rm-panel" style={{background:'#17283b',color:'white'}}><div className="between"><strong>renov<span style={{color:'#e99a46'}}>manager</span></strong>{manager&&<Link href="/" style={{color:'white'}}>Espace Manager →</Link>}</div><Link href="/notifications" style={{color:"white"}}>Notifications →</Link><h1 style={{marginTop:20,fontSize:26}}>Mes interventions</h1><p>Bonjour {assignments[0].name}</p></header>
+ return <div style={{maxWidth:760,margin:'auto',padding:'20px 16px 40px'}}><header className="rm-panel" style={{background:'#17283b',color:'white'}}><div className="between"><strong>renov<span style={{color:'#e99a46'}}>manager</span></strong>{manager&&<Link href="/" style={{color:'white'}}>Espace Manager →</Link>}</div><nav aria-label="Outils personnels" style={{display:"flex",flexWrap:"wrap",gap:14,marginTop:12}}><Link href="/a-faire" style={{color:"white"}}>À faire (liste personnelle) →</Link><Link href="/notifications" style={{color:"white"}}>Notifications →</Link></nav><h1 style={{marginTop:20,fontSize:26}}>Mes interventions</h1><p>Bonjour {assignments[0].name}</p></header>
  {q.erreur&&<p role="alert" className="notice error">{q.erreur}</p>}{q.ok&&<p role="status" className="notice">Modification enregistrée.</p>}
  <nav className="tabs"><Link aria-current={q.filter!=='done'?'page':undefined} href="/interventions">À faire / en cours ({live.filter(t=>t.status!=='done').length})</Link><Link aria-current={q.filter==='done'?'page':undefined} href="/interventions?filter=done">Terminées ({live.filter(t=>t.status==='done').length})</Link></nav>
  {!visible.length&&<section className="rm-panel"><h2>Aucune intervention</h2><p className="muted">Les tâches qui vous sont attribuées apparaîtront ici.</p></section>}
