@@ -84,3 +84,9 @@ L’assistant accepte la dictée en français lorsqu’elle est prise en charge 
 L’ajout de photos propose l’appareil photo et les fichiers du téléphone. Les images sont réduites à deux mégapixels par défaut ; JPEG, PNG et WebP peuvent être conservés à l’identique jusqu’à 5 Mo. Les HEIC nécessitent un navigateur capable de les lire pour les convertir en JPEG.
 
 Depuis **Archives**, le ZIP contient les données du chantier, les photos accessibles lorsque demandées et les PDF de réception signés disponibles. Il ne contient pas les fichiers externes et ne remplace pas une sauvegarde de la base.
+
+### Pilote e-mail des PV de réception : manager uniquement
+
+La migration `*_reception_manager_delivery.sql` ne programme aucun envoi pour les PV existants. Une nouvelle signature peut créer, dans la même transaction, une demande pour l'adresse confirmée du compte manager qui signe. Après signature, l'application tente de remettre le PDF au transporteur e-mail et affiche son état. L'acceptation par le transporteur ne prouve pas la réception. Aucun e-mail client, Cc ou Bcc.
+
+Désactivé par défaut et bloqué par le code en production. Pour un pilote expressément autorisé, configurer uniquement la préversion de la branche voulue : `RENOV_PV_MAIL_ENABLED=manager-only`, `RENOV_PV_TEST_MANAGER_EMAIL` (adresse exacte du compte pilote), `RENOV_PV_MAIL_FROM` (expéditeur vérifié), `RESEND_API_KEY` et `SUPABASE_SERVICE_ROLE_KEY`. Les deux clés restent dans les variables secrètes du serveur, sans préfixe public. L'application contrôle l'adresse du manager et ses droits avant toute tentative. Les relances réutilisent la même clé d'idempotence dans la fenêtre du fournisseur ; au-delà, vérifier manuellement le statut au lieu de renvoyer en aveugle.

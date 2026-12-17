@@ -45,8 +45,8 @@ function SignaturePad({ name, label }: { name: string; label: string }) {
   </fieldset>;
 }
 
-export default function SigningForm({ id, hash, client, manager, hasOpenReserves, save }: {
-  id:string; hash:string; client:string; manager:string; hasOpenReserves:boolean;
+export default function SigningForm({ id, hash, client, manager, hasOpenReserves, managerDelivery, save }: {
+  id:string; hash:string; client:string; manager:string; hasOpenReserves:boolean; managerDelivery:string|null;
   save:(state:string|null,data:FormData)=>Promise<string|null>;
 }) {
  const [error,action]=useActionState(save,null);
@@ -68,7 +68,13 @@ export default function SigningForm({ id, hash, client, manager, hasOpenReserves
   </div>
   <label className="check"><input type="checkbox" name="consent" value="yes" checked={consent} onChange={event=>setConsent(event.target.checked)} required />
    Les deux signataires ont relu ce procès-verbal et acceptent d’enregistrer cette version avec leurs signatures.</label>
-  <p className="muted">Le document signé ne pourra plus être modifié. Les levées de réserves restent suivies à part. Aucun e-mail automatique sur la préversion.</p>
+  <p className="muted">Le document signé ne pourra plus être modifié. Les levées de réserves restent suivies à part.</p>
+  {managerDelivery ? <>
+   <input type="hidden" name="manager_delivery_address" value={managerDelivery}/>
+   <label className="check"><input type="checkbox" name="send_manager" value="yes" defaultChecked />
+    Après signature, envoyer le PV uniquement à votre compte manager : {managerDelivery}.</label>
+  </> : <p className="muted">Envoi e-mail non activé pour votre compte. Le PDF signé restera téléchargeable.</p>}
+  {managerDelivery && <p className="muted">Le client ne recevra aucun e-mail.</p>}
   {error&&<p role="alert" className="notice error">{error}</p>}
   <Submit className="rm-primary">Enregistrer le PV signé</Submit>
  </form>;
