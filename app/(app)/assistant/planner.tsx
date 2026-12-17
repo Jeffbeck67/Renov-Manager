@@ -1,16 +1,175 @@
 'use client';
-import {useState} from 'react';
-import {supplyQuantity} from '@/lib/renov-calculations';
-type Template={id:string;name:string;category:string;unit:string;minutes_per_unit:number;version:number};
-type Material={template_id:string;name:string;unit:string;coefficient:number;round_up:boolean};
-type Row={template_id:string;version:number;title:string;quantity:number;notes:string;generate:boolean};
-export default function Planner({projects,templates,materials}:{projects:{id:string;name:string}[];templates:Template[];materials:Material[]}){
- const [project,setProject]=useState(projects[0]?.id||''),[description,setDescription]=useState(''),[rows,setRows]=useState<Row[]>([]),[warnings,setWarnings]=useState<string[]>([]),[error,setError]=useState(''),[busy,setBusy]=useState(false),[done,setDone]=useState<number|null>(null),[selection,setSelection]=useState('');
- const patch=(i:number,v:Partial<Row>)=>setRows(old=>old.map((r,j)=>i===j?{...r,...v}:r));
- const fmt=(n:number)=>n.toLocaleString('fr-FR',{maximumFractionDigits:3});
- async function run(action:string){setBusy(true);setError('');setDone(null);try{const r=await fetch('/api/renov-ai',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,project,description,rows})});const data=await r.json();if(!r.ok)throw Error(data.error||'Erreur');if(action==='apply'){setDone(data.count);setRows([]);setWarnings([])}else{setRows(data.rows);setWarnings(data.warnings)}}catch(e){setError(e instanceof Error?e.message:'Erreur')}finally{setBusy(false)}}
- return <div className="stack"><section className="rm-panel stack"><label>Chantier<select disabled={busy} value={project} onChange={e=>{setProject(e.target.value);setRows([]);setWarnings([]);setDone(null)}}>{projects.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label><label>Description des travaux<textarea rows={6} maxLength={6000} value={description} onChange={e=>setDescription(e.target.value)} placeholder="Ex. Déposer 60 m² de parquet, peindre 180 m² de murs…"/></label><p className="muted">La description et le catalogue technique sont transmis au fournisseur IA via Vercel. Évitez les noms, coordonnées et autres données personnelles. Appel potentiellement facturé. Limite : 20 analyses par jour.</p><button disabled={busy||!project||description.trim().length<10} onClick={()=>run('generate')} className="rm-primary">{busy?'Traitement…':'Analyser le chantier avec l’IA'}</button></section>{error&&<p role="alert" className="notice error">{error}</p>}{done!==null&&<p role="status" className="notice">{done} tâche(s) créée(s). <a href="/?view=tasks">Voir les tâches</a></p>}
- <section className="rm-panel stack"><h2>Proposition à vérifier</h2>{warnings.map((w,i)=><p key={i} className="notice">{w}</p>)}{rows.map((r,i)=>{const t=templates.find(t=>t.id===r.template_id);return <fieldset key={i} disabled={busy} style={{border:'1px solid #dbe2eb',padding:12,borderRadius:8}}><div className="stack"><small>{t?.category}</small><label>Tâche<input value={r.title} onChange={e=>patch(i,{title:e.target.value})}/></label><label>Quantité ({t?.unit})<input type="number" min=".001" max="1000000" step=".001" value={r.quantity||''} onChange={e=>patch(i,{quantity:Number(e.target.value)})}/></label><p>Charge : {fmt(r.quantity*Number(t?.minutes_per_unit||0)/60)} h</p><label>Précisions<textarea value={r.notes} onChange={e=>patch(i,{notes:e.target.value})}/></label><label className="check"><input type="checkbox" checked={r.generate} onChange={e=>patch(i,{generate:e.target.checked})} style={{width:18,height:18,minHeight:0}}/>Générer le matériel</label>{r.generate&&materials.filter(m=>m.template_id===r.template_id).map((m,j)=><small key={j}>{m.name} : {fmt(supplyQuantity(r.quantity,m.coefficient,m.round_up))} {m.unit}</small>)}<button className="secondary" onClick={()=>setRows(old=>old.filter((_,j)=>i!==j))}>Retirer</button></div></fieldset>})}
- <label>Ajouter manuellement une tâche type<select disabled={busy} value={selection} onChange={e=>setSelection(e.target.value)}><option value="">Sélectionner</option>{templates.map(t=><option key={t.id} value={t.id}>{t.category} — {t.name}</option>)}</select></label><button className="secondary" disabled={busy||!selection||rows.length>=50} onClick={()=>{const t=templates.find(x=>x.id===selection);if(t)setRows(old=>[...old,{template_id:t.id,version:t.version,title:t.name,quantity:1,notes:'',generate:true}]);setSelection('')}}>Ajouter</button>
- <strong>Charge totale : {fmt(rows.reduce((n,r)=>n+r.quantity*Number(templates.find(t=>t.id===r.template_id)?.minutes_per_unit||0)/60,0))} h</strong><p className="muted">Les tâches seront créées sans affectation ni dates. Vérifiez les métrés et les fournitures avant validation. Aucun achat automatique.</p><button className="rm-primary" disabled={busy||!project||!rows.length||rows.length>50||rows.some(r=>!r.title.trim()||!Number.isFinite(r.quantity)||r.quantity<.001||r.quantity>1000000)} onClick={()=>run('apply')}>Valider et créer {rows.length} tâche(s)</button></section></div>;
+
+import Link from 'next/link';
+import { useRef, useState } from 'react';
+import { supplyQuantity } from '@/lib/renov-calculations';
+import { emptyProject, maxDescription, maxProjectDescription, maxRows, validRows, type Mode, type ProjectDraft, type Row } from '@/lib/renov-ai-plan';
+import Dictation from './dictation';
+
+type Template = { id: string; name: string; category: string; unit: string; minutes_per_unit: number; version: number };
+type Material = { template_id: string; name: string; unit: string; coefficient: number; round_up: boolean };
+type Done = { count: number; project: string; createdProject: boolean };
+const customRow = { template_id: null, version: null, title: '', quantity: null, notes: '', generate: false };
+
+export default function Planner({ projects, templates, materials }: {
+  projects: { id: string; name: string }[]; templates: Template[]; materials: Material[];
+}) {
+  const [mode, setMode] = useState<Mode>(projects.length ? 'existing' : 'new');
+  const [project, setProject] = useState(projects[0]?.id || '');
+  const [description, setDescription] = useState('');
+  const [draft, setDraft] = useState<ProjectDraft>(emptyProject);
+  const [rows, setRows] = useState<Row[]>([]);
+  const [warnings, setWarnings] = useState<string[]>([]);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState<'generate' | 'apply' | null>(null);
+  const inFlight = useRef(false);
+  const preview = useRef<HTMLElement>(null);
+  const [listening, setListening] = useState(false);
+  const [done, setDone] = useState<Done | null>(null);
+  const [selection, setSelection] = useState('');
+  const [confirmed, setConfirmed] = useState(false);
+  const targetReady = mode === 'new' || Boolean(project);
+  const canSave = mode === 'new' ? Boolean(draft.name.trim()) : Boolean(project);
+  const locked = Boolean(busy || listening);
+  const fmt = (n: number) => n.toLocaleString('fr-FR', { maximumFractionDigits: 3 });
+
+  function reset() { setRows([]); setWarnings([]); setDone(null); setError(''); setSelection(''); setConfirmed(false); }
+  function patch(index: number, values: Partial<Row>) {
+    setConfirmed(false);
+    setRows(old => old.map((row, i) => i === index ? { ...row, ...values } : row));
+  }
+  function updateDraft(values: Partial<ProjectDraft>) { setDraft(old => ({ ...old, ...values })); setConfirmed(false); }
+  function updateDescription(value: string) { setDescription(value); setConfirmed(false); }
+  function add() {
+    if (rows.length >= maxRows) return;
+    if (mode === 'new' && selection === 'custom') {
+      setRows(old => [...old, { ...customRow }]);
+    } else {
+      const t = templates.find(item => item.id === selection);
+      if (!t) return;
+      setRows(old => [...old, { template_id: t.id, version: t.version, title: t.name, quantity: null, notes: '', generate: true }]);
+    }
+    setSelection(''); setConfirmed(false);
+  }
+  async function run(action: 'generate' | 'apply') {
+    if (locked || inFlight.current || !targetReady) return;
+    if (action === 'apply' && (!confirmed || !canSave || !validRows(rows, mode))) return;
+    inFlight.current = true;
+    setBusy(action); setError(''); setDone(null);
+    if (action === 'generate') setConfirmed(false);
+    try {
+      const response = await fetch('/api/renov-ai', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(action === 'generate'
+          ? { action, mode, project, description }
+          : { action, mode, project, draft, rows, confirmed: true }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw Error(data.error || 'Erreur');
+      if (action === 'apply') {
+        setDone({ count: data.count, project: data.project, createdProject: mode === 'new' });
+        setRows([]); setWarnings([]); setConfirmed(false); setDraft(emptyProject); setDescription('');
+      } else {
+        setRows(data.rows);
+        setWarnings(data.warnings);
+        if (mode === 'new' && data.project) setDraft(old => ({
+          name: old.name || data.project.name, address: old.address, description: old.description || data.project.description,
+        }));
+        preview.current?.focus();
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Erreur');
+    } finally {
+      inFlight.current = false; setBusy(null);
+    }
+  }
+
+  return <div className="stack">
+    <section className="rm-panel stack" aria-label="Préparer les travaux">
+      <label>Que voulez-vous faire ?
+        <select disabled={locked} value={mode} onChange={event => {
+          setMode(event.target.value as Mode); reset(); setDraft(emptyProject);
+        }}>
+          <option value="new">Créer un nouveau chantier</option>
+          <option value="existing" disabled={!projects.length}>Ajouter des tâches à un chantier existant</option>
+        </select>
+      </label>
+      {mode === 'existing' && <label>Chantier
+        <select disabled={locked} value={project} onChange={event => { setProject(event.target.value); reset(); }}>
+          {projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+        </select>
+      </label>}
+      <Dictation disabled={Boolean(busy)} onListeningChange={setListening} onText={text => {
+        setDescription(old => [old.trim(), text].filter(Boolean).join(' ').slice(0, maxDescription)); setConfirmed(false);
+      }}/>
+      <label>Description des travaux
+        <textarea disabled={Boolean(busy)} rows={5} maxLength={maxDescription} value={description}
+          onChange={event => updateDescription(event.target.value)} placeholder="Ex. Rénover la salle de bain : déposer 20 m² de carrelage, puis poser une douche…"/>
+      </label>
+      <p className="muted">L’analyse envoie le texte et le catalogue au fournisseur IA via Vercel. Évitez les noms et coordonnées dans la dictée. L’appel peut être facturé ; aucune analyse ne se lance automatiquement.</p>
+      <button type="button" disabled={locked || !targetReady || description.trim().length < 10}
+        onClick={() => run('generate')} className="rm-primary">{busy === 'generate' ? 'Analyse en cours…' : 'Analyser et préparer un brouillon'}</button>
+    </section>
+    {error && <p role="alert" className="notice error">{error}</p>}
+    {done && <p role="status" className="notice">
+      {done.createdProject ? 'Chantier créé. ' : ''}{done.count} tâche(s) enregistrée(s).{' '}
+      <Link href={'/?view=projects&project=' + encodeURIComponent(done.project)}>Voir le chantier</Link>
+    </p>}
+    <section className="rm-panel stack" ref={preview} tabIndex={-1} aria-labelledby="renov-ai-review">
+      <h2 id="renov-ai-review">Proposition à vérifier</h2>
+      {warnings.map((warning, i) => <p key={i} className="notice">{warning}</p>)}
+      {mode === 'new' && <fieldset className="stack" disabled={locked}>
+        <legend>Nouveau chantier</legend>
+        <label>Nom du chantier<input maxLength={250} value={draft.name} onChange={e => updateDraft({ name: e.target.value })}/></label>
+        <label>Adresse (facultative)<input maxLength={500} value={draft.address} onChange={e => updateDraft({ address: e.target.value })}/></label>
+        <label>Description du chantier (facultative)<textarea maxLength={maxProjectDescription} value={draft.description} onChange={e => updateDraft({ description: e.target.value })}/></label>
+      </fieldset>}
+      {rows.map((row, i) => {
+        const template = templates.find(t => t.id === row.template_id);
+        return <fieldset key={i} disabled={locked} className="stack" style={{ border: '1px solid #dbe2eb', padding: 12, borderRadius: 8 }}>
+          <legend>{template?.category ?? 'Tâche libre'}</legend>
+          <label>Tâche {i + 1}<input maxLength={250} value={row.title} onChange={e => patch(i, { title: e.target.value })}/></label>
+          {template && <>
+            <label>Quantité ({template.unit})<input type="number" min=".001" max="1000000" step=".001" value={row.quantity ?? ''}
+              placeholder={mode === 'new' ? 'Facultative, à préciser plus tard' : 'À renseigner'}
+              onChange={e => patch(i, { quantity: e.target.value === '' ? null : Number(e.target.value) })}/></label>
+            {row.quantity !== null
+              ? <p>Charge : {fmt(row.quantity * Number(template.minutes_per_unit) / 60)} h</p>
+              : <p className="muted">Sans quantité, aucune durée ni fourniture n’est calculée.</p>}
+            {row.quantity !== null && <label className="check"><input type="checkbox" checked={row.generate}
+              onChange={e => patch(i, { generate: e.target.checked })}/>Générer le matériel</label>}
+            {row.generate && row.quantity !== null && materials.filter(m => m.template_id === template.id).map((material, j) =>
+              <small key={j}>{material.name} : {fmt(supplyQuantity(row.quantity!, material.coefficient, material.round_up))} {material.unit}</small>)}
+          </>}
+          {(mode === 'existing' || !template)
+            ? <label>Précisions<textarea maxLength={1000} value={row.notes} onChange={e => patch(i, { notes: e.target.value })}/></label>
+            : row.notes && <small className="muted">À vérifier : {row.notes} (note de brouillon, non enregistrée).</small>}
+          <button type="button" className="secondary" onClick={() => {
+            setRows(old => old.filter((_, n) => n !== i)); setConfirmed(false);
+          }}>Retirer la tâche {i + 1}</button>
+        </fieldset>;
+      })}
+      <label>Ajouter une tâche manuellement
+        <select disabled={locked} value={selection} onChange={e => setSelection(e.target.value)}>
+          <option value="">Sélectionner</option>
+          {mode === 'new' && <option value="custom">Tâche libre</option>}
+          {templates.map(template => <option key={template.id} value={template.id}>{template.category} • {template.name}</option>)}
+        </select>
+      </label>
+      <button type="button" className="secondary" disabled={locked || !selection || rows.length >= maxRows} onClick={add}>Ajouter au brouillon</button>
+      {rows.length > 0 && <strong>Charge estimée : {fmt(rows.reduce((total, row) =>
+        total + (row.quantity ?? 0) * Number(templates.find(t => t.id === row.template_id)?.minutes_per_unit || 0) / 60, 0))} h (tâches chiffrées)</strong>}
+      <p className="muted">Les tâches sont créées sans intervenant ni dates. Aucun achat automatique.</p>
+      <label className="check">
+        <input type="checkbox" disabled={locked} checked={confirmed} onChange={event => setConfirmed(event.target.checked)}/>
+        J’ai vérifié le brouillon et je confirme son enregistrement.
+      </label>
+      <button type="button" className="rm-primary" disabled={locked || !confirmed || !canSave || !validRows(rows, mode)}
+        onClick={() => run('apply')}>
+        {busy === 'apply' ? 'Enregistrement…' : mode === 'new'
+          ? (rows.length ? 'Créer le chantier et ses tâches' : 'Créer le chantier')
+          : 'Ajouter les tâches au chantier'}
+      </button>
+    </section>
+  </div>;
 }

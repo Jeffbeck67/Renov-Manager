@@ -72,3 +72,15 @@ Les listes de matériel se modifient dans `lib/materials.ts`.
 Artisans et managers peuvent créer une tâche sans chantier depuis `/a-faire`. Un titre suffit. Avec « Assigner et planifier », le créateur peut l’assigner à un membre actif d’une équipe commune et/ou réserver un créneau (heure de Paris). La fin ou la durée est calculée. Une tâche non assignée reste privée ; une tâche assignée est visible par son créateur et la personne assignée. Les deux peuvent la cocher ; seul le créateur peut la modifier ou la supprimer.
 
 Sur le schéma Renov Manager actuel (avec `memberships` et `workspaces`), appliquer la migration `*_independent_task_planning.sql` après `20261217104733_personal_todos.sql`. Les tâches existantes sont conservées et aucune table de chantier n’est modifiée. Le schéma historique `0001_init.sql` seul ne suffit pas à réinstaller le site actuel.
+
+### PV de réception signé
+
+Depuis **Réception**, « Signer / PV signé » permet au client et au manager de relire la réception et de tracer leurs signatures au doigt ou à la souris. L'enregistrement est réservé à un manager actif du chantier. La décision et les réserves sont conservées dans une copie figée, même si les réserves sont ensuite levées dans le dossier. Le PDF signé est téléchargeable par les managers du chantier ; le PDF brouillon reste disponible séparément.
+
+Appliquer la migration `*_reception_signed_records.sql` au schéma actuel, avant le déploiement de cette interface. Les anciens PV ne sont pas modifiés. La préversion n'envoie aucun e-mail automatique et la signature tactile ne doit pas être présentée comme une signature qualifiée.
+
+L’assistant accepte la dictée en français lorsqu’elle est prise en charge par le navigateur, ou via le clavier du téléphone. La préparation manuelle reste disponible si l’analyse IA est indisponible. L’analyse peut utiliser le fournisseur IA déjà configuré ; elle ne se lance pas automatiquement.
+
+L’ajout de photos propose l’appareil photo et les fichiers du téléphone. Les images sont réduites à deux mégapixels par défaut ; JPEG, PNG et WebP peuvent être conservés à l’identique jusqu’à 5 Mo. Les HEIC nécessitent un navigateur capable de les lire pour les convertir en JPEG.
+
+Depuis **Archives**, le ZIP contient les données du chantier, les photos accessibles lorsque demandées et les PDF de réception signés disponibles. Il ne contient pas les fichiers externes et ne remplace pas une sauvegarde de la base.
