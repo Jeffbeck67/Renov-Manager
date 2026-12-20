@@ -13,7 +13,7 @@ export function managerTaskTransition(current:{status:string; version:number; va
   if (!isStatus(status)) throw new TaskValidationError('Statut de tâche invalide.');
   const reopen = requiresReopenConfirmation(Boolean(current.validated_at),status);
   if (reopen && !confirmed) throw new TaskValidationError('Confirmez la réouverture de la tâche validée.');
-  return {status, ...(reopen ? {validated_at:null,validated_by:null} : {})};
+  return {status, ...(reopen ? {validated_at:null} : {})};
 }
 function date(value: string) {
   if (!value) return null;

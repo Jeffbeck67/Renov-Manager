@@ -7,7 +7,7 @@ const fields = (data:Record<string,string>) => (name:string) => data[name] ?? ''
 test('a validated task requires explicit reopening and loses its validation when reopened',()=>{
  const task = {version:4,status:'done',validated_at:'2026-12-19T13:00:00Z'};
  assert.throws(()=>managerTaskTransition(task,'doing',4,false), /Confirmez/);
- assert.deepEqual(managerTaskTransition(task,'doing',4,true),{status:'doing',validated_at:null,validated_by:null});
+ assert.deepEqual(managerTaskTransition(task,'doing',4,true),{status:'doing',validated_at:null});
  assert.deepEqual(managerTaskTransition(task,'done',4,false),{status:'done'});
  assert.throws(()=>managerTaskTransition(task,'todo',3,true),/a été modifiée/);
  assert.throws(()=>managerTaskTransition(task,'invalid',4,true),/Statut/);

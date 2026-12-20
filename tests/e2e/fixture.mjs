@@ -77,10 +77,14 @@ async function handler(req, res) {
     }
     const rows = table.filter(row => matches(row, request.searchParams)).slice(0, Number(request.searchParams.get('limit') ?? table.length));
     if (req.method === 'PATCH' && hit[1] === 'tasks') {
+      if ('validated_by' in body || 'version' in body) return send({ message: 'Colonne écrite par le serveur uniquement' }, 403);
       if (body.status) await new Promise(resolve => setTimeout(resolve, 500));
       for (const row of rows) {
         const updated = { ...row, ...body, version: row.version + 1 };
-        if (body.validated_at) updated.validated_by = user.id;
+        if (updated.status !== 'done' || !updated.validated_at) {
+          updated.validated_at = null;
+          updated.validated_by = null;
+        } else if (body.validated_at) updated.validated_by = user.id;
         if (Boolean(updated.validated_at) !== Boolean(updated.validated_by) || (updated.validated_at && updated.status !== 'done')) {
           return send({ message: 'État de validation incohérent dans la fixture' }, 400);
         }
