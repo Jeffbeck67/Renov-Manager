@@ -18,7 +18,12 @@ PV de réception avec réserves · équipe et invitations par lien · isolation 
 
 Un compte appartient à une seule entreprise.
 
-## Mise en ligne (environ 30 minutes)
+## Mise en ligne
+
+**Attention :** la procédure historique ci-dessous concerne le schéma initial,
+pas la préversion V4.1. Pour la V4.1, voir le
+[socle, diagnostic et procédure de reconstruction](docs/diagnostic-reconstruction-v41.md).
+Ne lancez pas la réparation historique des migrations sur une base V4.1.
 
 ### 1. Supabase (base de données et comptes)
 1. Créez un projet sur https://supabase.com.
@@ -47,7 +52,7 @@ Node.js 22 ou plus.
 
 ## Tests
 
-    npm test                     # calculs de devis, matériel, redirections
+    npm test                     # calculs de devis, matériel, redirections\n    npm ci --prefix tests/db/reconstruction --ignore-scripts\n    npm --prefix tests/db/reconstruction test   # socle V4.1, base en mémoire
     DATABASE_URL=postgres://... npm run test:db   # sécurité, sur une base PostgreSQL VIDE et jetable
     npm run typecheck && npm run build
 

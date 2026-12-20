@@ -150,3 +150,46 @@ test('la modification d’une tâche validée exige une confirmation de réouver
     assert.equal(await card.getByText('✓ Validée', { exact: true }).count(), 0);
   } finally { await page.close(); }
 });
+
+test('le tableau affiche le déplacement immédiatement, puis revient en arrière en cas de conflit', { skip: email !== 'manager@example.test' || password !== 'fixture-only' }, async () => {
+  const page = await context.newPage();
+  try {
+    await createProject(page, { name: tag + ' Concurrence', preset: true });
+    const inColumn = heading => page.locator('.rm-column').filter({ has: page.getByRole('heading', { name: heading }) });
+    const status = container => container.getByLabel('Statut — Préparation du chantier', { exact: true });
+    const todo = inColumn(/^À faire/u);
+    const doing = inColumn(/^En cours/u);
+    await status(todo).selectOption('doing');
+    assert.equal(await status(doing).getAttribute('aria-busy'), 'true');
+    await page.getByRole('alert').filter({ hasText: 'Le déplacement n’a pas été enregistré.' }).waitFor();
+    assert.equal(await status(todo).inputValue(), 'todo');
+    assert.equal(await status(doing).count(), 0);
+  } finally { await page.close(); }
+});
+
+test('la durée choisie persiste et l’édition refuse une fin avant le début', async () => {
+  const page = await context.newPage();
+  try {
+    const name = tag + ' Avec durée';
+    await createProject(page, { name: tag + ' Durées' });
+    const projectUrl = page.url();
+    const id = new URL(projectUrl).searchParams.get('project');
+    await page.goto('/?view=tasks&new=1&project=' + id);
+    const dialog = page.getByRole('dialog');
+    await dialog.locator('input[name=name]').fill(name);
+    const durations = dialog.locator('select[name=labour_hours]');
+    assert.deepEqual(await durations.locator('option').evaluateAll(options => options.map(o => o.value)),
+      ['', '2', '4', '8', '16', '24', '40', '80', '120', '160', '240']);
+    await durations.selectOption('4');
+    await dialog.getByRole('button', { name: 'Créer', exact: true }).click();
+    await dialog.waitFor({ state: 'hidden' });
+    await page.goto(projectUrl);
+    const card = tasks(page).filter({ hasText: name });
+    await card.getByText(/Charge estimée : 4 h/u).waitFor();
+    await card.getByRole('link', { name: new RegExp(name, 'u') }).click();
+    await dialog.locator('input[name=start_date]').fill('2027-01-03');
+    await dialog.locator('input[name=end_date]').fill('2027-01-02');
+    await dialog.getByRole('button', { name: 'OK' }).click();
+    await dialog.getByRole('alert').filter({ hasText: /fin.*début/iu }).waitFor();
+  } finally { await page.close(); }
+});

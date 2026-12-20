@@ -75,10 +75,17 @@ async function handler(req, res) {
       table.push(row);
       return send(req.headers.accept === endpointObject ? row : [row], 201);
     }
+    if (req.method === 'POST' && hit[1] === 'tasks') {
+      table.push(record({ ...body, status: 'todo', version: 1 }));
+      return send(null, 201);
+    }
     const rows = table.filter(row => matches(row, request.searchParams)).slice(0, Number(request.searchParams.get('limit') ?? table.length));
     if (req.method === 'PATCH' && hit[1] === 'tasks') {
       if ('validated_by' in body || 'version' in body) return send({ message: 'Colonne écrite par le serveur uniquement' }, 403);
       if (body.status) await new Promise(resolve => setTimeout(resolve, 500));
+      if (body.status === 'doing' && rows.some(r => tables.projects.find(p => p.id === r.project_id)?.name.endsWith(' Concurrence'))) {
+        return send(null); // Simulation d’une écriture concurrente entre lecture et mise à jour.
+      }
       for (const row of rows) {
         const updated = { ...row, ...body, version: row.version + 1 };
         if (updated.status !== 'done' || !updated.validated_at) {

@@ -1,0 +1,51 @@
+name: Vérifications Renov Manager
+on:
+  push:
+    branches: [develop]
+  pull_request:
+    branches: [develop]
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+      NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:3101
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: fixture-only
+      NEXT_PUBLIC_SITE_URL: http://127.0.0.1:3100
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run build
+      - run: npm --prefix tests/db/reconstruction ci
+      - run: npm --prefix tests/db/reconstruction test
+      - run: npx playwright install --with-deps chromium --only-shell
+      - name: Tester les parcours navigateur sur une API fictive
+        env:
+          RENOV_E2E_DISPOSABLE: 'yes'
+          RENOV_E2E_MANAGER_EMAIL: manager@example.test
+          RENOV_E2E_MANAGER_PASSWORD: fixture-only
+        run: |
+          set -euo pipefail
+          node tests/e2e/fixture.mjs > /tmp/renov-fixture.log 2>&1 &
+          fixture_pid=$!
+          ./node_modules/.bin/next start --hostname 127.0.0.1 --port 3100 > /tmp/renov-next.log 2>&1 &
+          app_pid=$!
+          trap 'kill "$fixture_pid" "$app_pid" 2>/dev/null || true' EXIT
+          for i in {1..30}; do
+            if curl --silent --fail --output /dev/null http://127.0.0.1:3100/connexion; then break; fi
+            sleep 1
+          done
+          if ! npm run test:e2e; then
+            cat /tmp/renov-next.log /tmp/renov-fixture.log
+            exit 1
+          fi
