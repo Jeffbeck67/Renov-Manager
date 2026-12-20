@@ -1,3 +1,6 @@
+import { wantsSimpleMode } from '@/lib/view-mode';
+import SimpleHeader from '../mode-simple/simple-header';
+import simpleStyles from '../mode-simple/simple.module.css';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import ManagerNav from '@/components/ManagerNav';
@@ -64,8 +67,8 @@ async function changeTodo(data: FormData) {
 
 type Todo = EditableTask & { is_done: boolean; user_id: string };
 
-function TodoRows({ rows, heading, id, userId, teammates }: {
-  rows: Todo[]; heading: string; id: string; userId: string; teammates: Teammate[];
+function TodoRows({ rows, heading, id, userId, teammates, simple }: {
+  rows: Todo[]; heading: string; id: string; userId: string; teammates: Teammate[]; simple?: boolean;
 }) {
   if (!rows.length) return null;
   return (
@@ -97,12 +100,12 @@ function TodoRows({ rows, heading, id, userId, teammates }: {
                   {displayTaskTime(plan.start)} → {displayTaskTime(plan.end)} · {displayTaskDuration(plan.minutes)}
                 </small>}
               </div>
-              {owner && <form action={changeTodo}>
+              {owner && !simple && <form action={changeTodo}>
                 <input type="hidden" name="action" value="delete" />
                 <input type="hidden" name="id" value={todo.id} />
                 <Submit className="secondary" confirm={'Supprimer « ' + todo.title + ' » ?'}>Supprimer</Submit>
               </form>}
-              {owner && <details className="rm-todo-edit">
+              {owner && !simple && <details className="rm-todo-edit">
                 <summary>Modifier</summary>
                 <IndependentTaskForm task={{ id: todo.id, title: todo.title, workspace_id: todo.workspace_id,
                   assignee_id: todo.assignee_id, assignee_artisan_id: todo.assignee_artisan_id, starts_at: todo.starts_at, ends_at: todo.ends_at }}
@@ -131,22 +134,24 @@ export default async function PersonalTodos({ searchParams }: {
     db.rpc('independent_task_team'),
   ]);
   const isManager = membership?.role === 'manager';
+  const simple = await wantsSimpleMode(user.id);
   const rows = (data ?? []) as Todo[], teammates = (directory.data ?? []) as Teammate[];
   const errorMessage = erreur && Object.hasOwn(messages, erreur) ? messages[erreur as keyof typeof messages] : null;
   const unavailable = ['PGRST205', '42P01', '42703'].includes(error?.code ?? '');
 
   return (
-    <div className={isManager ? 'rm-workspace' : 'rm-todo-standalone'}>
-      {isManager && <ManagerNav active="personal-todos" />}
+    <div className={simple ? simpleStyles.shell : isManager ? 'rm-workspace' : 'rm-todo-standalone'}>
+      {isManager && !simple && <ManagerNav active="personal-todos" />}
+      {simple && <SimpleHeader manager={isManager} title="Tâches indépendantes" caption="Un achat, un dépannage, une chose à faire. Aucun chantier requis." section="independent" />}
       <div className="rm-content">
-        <header className="rm-heading">
+        {!simple && <header className="rm-heading">
           <div>
             <p className="rm-eyebrow">ORGANISATION</p>
             <h1>À faire</h1>
             <p>Vos tâches, sans chantier. Notez-les, assignez-les ou planifiez-les selon vos besoins.</p>
           </div>
           {!isManager && <Link href="/interventions">← Mes interventions</Link>}
-        </header>
+        </header>}
         <section className="rm-panel rm-todo-panel" aria-label="Mes tâches">
           {error ? (
             <p role="alert">{unavailable ? 'La liste n’est pas encore activée dans cet environnement.' : 'Impossible de charger votre liste. Réessayez dans un instant.'}</p>
@@ -155,12 +160,12 @@ export default async function PersonalTodos({ searchParams }: {
               {errorMessage && <p role="alert" className="notice error">{errorMessage}</p>}
               {directory.error && <p role="status" className="muted">La liste de l’équipe est temporairement indisponible.</p>}
               {enregistre && <p role="status" className="muted">Tâche enregistrée.</p>}
-              <IndependentTaskForm key={enregistre || 'new'} teammates={teammates} save={saveTask} autoFocus={nouvelle === '1'} />
+              <IndependentTaskForm key={enregistre || 'new'} teammates={teammates} save={saveTask} simple={simple} autoFocus={nouvelle === '1'} />
               {!rows.length && <p className="muted">Votre liste est vide. Un titre suffit pour ajouter une tâche.</p>}
               <TodoRows key={'open-' + (enregistre || '')} rows={rows.filter(todo => !todo.is_done)} heading="À cocher"
-                id="todo-open" userId={user.id} teammates={teammates} />
+                id="todo-open" userId={user.id} teammates={teammates} simple={simple} />
               <TodoRows key={'done-' + (enregistre || '')} rows={rows.filter(todo => todo.is_done)} heading="Terminées"
-                id="todo-done" userId={user.id} teammates={teammates} />
+                id="todo-done" userId={user.id} teammates={teammates} simple={simple} />
             </>
           )}
         </section>

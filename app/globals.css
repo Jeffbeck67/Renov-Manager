@@ -119,3 +119,5 @@ td.n, th.n { text-align:right; white-space:nowrap; }
 .rm-todo-edit{grid-column:2/-1}
 .rm-todo-edit .rm-todo-add{margin-bottom:4px}
 .rm-todo-clear{justify-self:start}
+
+.rm-mode-switch{display:flex;justify-content:flex-end;max-width:1280px;margin:auto;padding:8px 16px 0}.rm-mode-switch button{min-height:44px}

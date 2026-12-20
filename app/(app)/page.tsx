@@ -1,3 +1,4 @@
+import { wantsSimpleMode } from '@/lib/view-mode';
 import ProjectPlanField from './project-plan-field';
 import ProjectClientField from './project-client-field';
 import {TaskBoard, EditTaskStatus} from './task-board';
@@ -152,8 +153,9 @@ const priorityLabels:Record<string,string>={low:'Basse',normal:'Normale',high:'H
 function Empty({icon,title,description,href,label}:{icon:string,title:string,description:string,href?:string,label?:string}){return <div className="rm-empty"><div className="rm-empty-icon"><Glyph name={icon}/></div><strong>{title}</strong><p>{description}</p>{href&&<Link className="rm-text-link" href={href}>{label} <Glyph name="arrow"/></Link>}</div>}
 export default async function Home({searchParams}:{searchParams:Promise<{ok?:string,erreur?:string,view?:string,project?:string,new?:string,remove?:string,filter?:string,artisan?:string,from?:string,edit?:string,task?:string,person?:string}>}){
  const {db,user,workspace}=await session();
- if(!workspace)redirect('/interventions');
  const q=await searchParams;
+ if(!Object.keys(q).length && await wantsSimpleMode(user.id))redirect('/mode-simple');
+ if(!workspace)redirect('/interventions');
  const [c,a,p,t]=await Promise.all([db.from('clients').select('*').eq('workspace_id',workspace).order('name'),db.from('artisans').select('*').eq('workspace_id',workspace).order('name'),db.from('projects').select('*').eq('workspace_id',workspace).order('name'),db.from('tasks').select('*').eq('workspace_id',workspace).order('title')]);
  const error=c.error||a.error||p.error||t.error;
  if(error)return <section className="rm-panel" role="alert">Impossible de charger votre espace : {error.message}</section>;

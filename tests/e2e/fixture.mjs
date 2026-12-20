@@ -10,12 +10,26 @@ const user = {
   id: '36a374bf-b27e-4114-a113-c514588afdcb', email, aud: 'authenticated', role: 'authenticated',
   app_metadata: {}, user_metadata: {}, created_at: new Date().toISOString(),
 };
+const artisanUser = {...user,id:'f60bbfba-3fce-4aa3-96d2-8a55dde001eb',email:'artisan@example.test'};
+const artisanId = 'c0d3bfe5-cf90-4134-a2d9-efc308fcaeeb';
+const simpleProject = 'c0d3bfe5-cf90-4134-a2d9-efc308fcaeec';
+const recordsFor = (actor) => [
+  ...(actor?.id===user.id ? [{kind:'account',user_id:artisanUser.id,target_id:artisanUser.id,display_name:'Samir',role:'artisan'}]
+    : [{kind:'account',user_id:user.id,target_id:user.id,display_name:'Camille',role:'manager'}])
+].map(r=>({...r,workspace_id,workspace_name:'Atelier fictif',has_access:true}));
 const record = (data) => ({ id: randomUUID(), workspace_id, ...data });
 const tables = {
   tasks: [], projects: [], clients: [], artisans: [], task_templates: [], task_template_items: [],
-  task_quality_checks: [], task_reports: [], task_dependencies: [],
+  task_quality_checks: [], task_reports: [], task_dependencies: [], materials: [], material_requests: [],
   memberships: [{ workspace_id, user_id: user.id, role: 'manager', active: true }],
 };
+if (process.env.RENOV_E2E_TEST_SIMPLE==='yes') {
+  tables.artisans.push(record({id:artisanId,user_id:artisanUser.id,name:'Samir',active:true}));
+  tables.memberships.push(record({user_id:artisanUser.id,role:'artisan',active:true}));
+  tables.projects.push(record({id:simpleProject,name:'Chantier de test mobile',status:'in_progress'}));
+  tables.tasks.push(record({title:'Poser les joints',project_id:simpleProject,artisan_id:artisanId,status:'todo',version:1}));
+}
+tables.personal_todos=[];
 const endpointObject = 'application/vnd.pgrst.object+json';
 const invites = [];
 const toSegment = (data) => Buffer.from(JSON.stringify(data)).toString('base64url');
@@ -23,6 +37,7 @@ const toSegment = (data) => Buffer.from(JSON.stringify(data)).toString('base64ur
 function matches(row, params) {
   for (const [key, probe] of params) {
     if (probe.startsWith('eq.') && String(row[key]) !== probe.slice(3)) return false;
+    if (probe.startsWith('in.(') && !probe.slice(4,-1).split(',').includes(String(row[key]))) return false;
     if (probe === 'is.null' && row[key] != null) return false;
   }
   return true;
@@ -36,14 +51,27 @@ async function handler(req, res) {
     res.writeHead(status, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify(payload));
   };
-  if (request.pathname === '/auth/v1/token' && req.method === 'POST' && body.email === email && body.password === 'fixture-only') {
+  const signingIn = [user,artisanUser].find(actor=>actor.email===body.email);
+  const actor = req.headers.authorization?.split('.')[2] === 'fixture-artisan' ? artisanUser : req.headers.authorization?.split('.')[2] === 'fixture' ? user : null;
+  if (request.pathname === '/auth/v1/token' && req.method === 'POST' && signingIn && body.password === 'fixture-only') {
     const exp = Math.floor(Date.now() / 1000) + 3600;
-    const token = toSegment({ alg: 'HS256', typ: 'JWT' }) + '.' + toSegment({ exp, sub: user.id }) + '.fixture';
-    return send({ access_token: token, token_type: 'bearer', refresh_token: 'fixture-only', expires_in: 3600, expires_at: exp, user });
+    const token = toSegment({ alg: 'HS256', typ: 'JWT' }) + '.' + toSegment({ exp, sub: signingIn.id }) + (signingIn.id===user.id ? '.fixture' : '.fixture-artisan');
+    return send({ access_token: token, token_type: 'bearer', refresh_token: 'fixture-only', expires_in: 3600, expires_at: exp, user:signingIn });
   }
   if (request.pathname === '/auth/v1/user') {
-    return req.headers.authorization?.split('.')[2] === 'fixture'
-      ? send(user) : send({ message: 'Fixture session missing' }, 401);
+    return actor ? send(actor) : send({ message: 'Fixture session missing' }, 401);
+  }
+  if (request.pathname === '/rest/v1/rpc/independent_task_team') return send(recordsFor(actor));
+  if (request.pathname === '/rest/v1/rpc/save_independent_team_task' && actor) {
+    const row=record({title:body.p_title,user_id:actor.id,assignee_id:body.p_target,starts_at:body.p_start,ends_at:body.p_end,is_done:false});
+    tables.personal_todos.push(row);
+    return send(row.id);
+  }
+  if (request.pathname === '/rest/v1/rpc/artisan_advance_task' && actor?.id===artisanUser.id) {
+    const row=tables.tasks.find(t=>t.id===body.p_task&&t.artisan_id===artisanId&&t.version===body.p_version);
+    const next = row?.status==='todo' ? 'doing' : row?.status==='doing' ? 'done' : null;
+    if (!row || next!==body.p_status) return send({message:'Transition refusée dans la fixture'},409);
+    row.status=next;row.version++;return send(null);
   }
   if (request.pathname === '/rest/v1/rpc/accept_artisan_invites') return send(null);
   if (request.pathname === '/rest/v1/rpc/list_artisan_invite_status') return send(invites);
@@ -79,7 +107,11 @@ async function handler(req, res) {
       table.push(record({ ...body, status: 'todo', version: 1 }));
       return send(null, 201);
     }
-    const rows = table.filter(row => matches(row, request.searchParams)).slice(0, Number(request.searchParams.get('limit') ?? table.length));
+    const rows = table.filter(row => {
+      if(hit[1]==='personal_todos' && (!actor || (row.user_id!==actor.id&&row.assignee_id!==actor.id))) return false;
+      if(hit[1]==='tasks' && actor?.id===artisanUser.id && row.artisan_id!==artisanId) return false;
+      return matches(row, request.searchParams);
+    }).slice(0, Number(request.searchParams.get('limit') ?? table.length));
     if (req.method === 'PATCH' && hit[1] === 'tasks') {
       if ('validated_by' in body || 'version' in body) return send({ message: 'Colonne écrite par le serveur uniquement' }, 403);
       if (body.status) await new Promise(resolve => setTimeout(resolve, 500));

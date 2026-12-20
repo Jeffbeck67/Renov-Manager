@@ -33,6 +33,7 @@ jobs:
       - name: Tester les parcours navigateur sur une API fictive
         env:
           RENOV_E2E_DISPOSABLE: 'yes'
+          RENOV_E2E_TEST_SIMPLE: 'yes'
           RENOV_E2E_MANAGER_EMAIL: manager@example.test
           RENOV_E2E_MANAGER_PASSWORD: fixture-only
         run: |

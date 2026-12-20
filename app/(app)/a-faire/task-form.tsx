@@ -11,8 +11,8 @@ const destinationKey = (member: Teammate) => [member.workspace_id, member.kind, 
 export type EditableTask = { id: string; title: string; workspace_id: string | null; assignee_id: string | null; assignee_artisan_id: string | null; starts_at: string | null; ends_at: string | null };
 type SaveAction = (previous: string | null, form: FormData) => Promise<string | null>;
 
-export default function IndependentTaskForm({ teammates, save, task, autoFocus }: {
-  teammates: Teammate[]; save: SaveAction; task?: EditableTask; autoFocus?: boolean;
+export default function IndependentTaskForm({ teammates, save, task, autoFocus, simple }: {
+  teammates: Teammate[]; save: SaveAction; task?: EditableTask; autoFocus?: boolean; simple?: boolean;
 }) {
   const [error, formAction] = useActionState(save, null);
   const titleId = task ? 'task-title-' + task.id : 'todo-title';
@@ -39,6 +39,18 @@ export default function IndependentTaskForm({ teammates, save, task, autoFocus }
   }
   const person = teammates.find(member => destination === destinationKey(member));
 
+  const assignment = <label><span id={titleId + "-assign-label"}>Assigner à</span>
+    <select aria-labelledby={titleId + "-assign-label"} name="destination" value={destination} onChange={event => setDestination(event.target.value)}>
+      <option value="">Moi uniquement</option>
+      {destination && !person && <option value={destination} disabled>Personne indisponible</option>}
+      {Array.from(groups, ([id, members]) => <optgroup key={id} label={members[0].workspace_name}>
+        {members.map(member => <option key={destinationKey(member)} value={destinationKey(member)}>
+          {member.display_name} ({member.role === 'manager' ? 'Manager' : member.has_access ? 'Artisan' : 'Artisan, sans accès pour le moment'})
+        </option>)}
+      </optgroup>)}
+    </select>
+  </label>;
+
   return (
     <form action={formAction} className="rm-todo-add">
       {task && <input type="hidden" name="id" value={task.id} />}
@@ -46,25 +58,12 @@ export default function IndependentTaskForm({ teammates, save, task, autoFocus }
         <input id={titleId} name="title" placeholder="Ex. Acheter des cartouches de silicone" maxLength={200}
           value={title} onChange={event => setTitle(event.target.value)} autoFocus={autoFocus} required />
       </label>
+      {simple && assignment}
       <Submit className="rm-primary">{task ? 'Enregistrer' : 'Ajouter'}</Submit>
       <details className="rm-todo-options" open={task ? true : undefined}>
-        <summary>Assigner et planifier <small>(facultatif)</small></summary>
+        <summary>{simple ? 'Plus d’options' : 'Assigner et planifier'} <small>(facultatif)</small></summary>
         <div className="rm-todo-fields">
-          <label><span id={titleId + "-assign-label"}>Assigner à</span>
-            <select aria-labelledby={titleId + "-assign-label"} name="destination" value={destination} onChange={event => setDestination(event.target.value)}>
-              <option value="">Moi uniquement</option>
-              {destination && !person && <option value={destination} disabled>Personne indisponible</option>}
-              {Array.from(groups, ([id, members]) => (
-                <optgroup key={id} label={members[0].workspace_name}>
-                  {members.map(member => (
-                    <option key={destinationKey(member)} value={destinationKey(member)}>
-                      {member.display_name} ({member.role === 'manager' ? 'Manager' : member.has_access ? 'Artisan' : 'Artisan, sans accès pour le moment'})
-                    </option>
-                  ))}
-                </optgroup>
-              ))}
-            </select>
-          </label>
+          {!simple && assignment}
           {!teammates.length && <small className="muted">Aucun autre collaborateur actif dans votre espace.</small>}
           <small className="muted" aria-live="polite">
             {person ? (person.has_access ? `Visible par vous et ${person.display_name}.`
