@@ -9,11 +9,3 @@ export function supplyQuantity(quantity:number,coefficient:number,roundUp:boolea
  const scaled=v*scale;const nearest=Math.round(scaled);
  return (Math.abs(scaled-nearest)<=Number.EPSILON*Math.max(1,Math.abs(scaled))*4?nearest:Math.ceil(scaled))/scale;
 }
-export function lineCents(quantity:number,price:number):number {
- // Quantity and price have at most 3 and 2 decimal places respectively.
- const q=BigInt(Math.round(quantity*1000)),p=BigInt(Math.round(price*100));
- return Number((q*p+500n)/1000n);
-}
-export function quoteTotals(rows:readonly {quantity:number;price:number;vat:number}[]){
- return rows.reduce((s,r)=>{const ht=lineCents(r.quantity,r.price);const vat=Number((BigInt(ht)*BigInt(Math.round(r.vat*100))+5000n)/10000n);return {ht:s.ht+ht,vat:s.vat+vat};},{ht:0,vat:0});
-}

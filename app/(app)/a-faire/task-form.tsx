@@ -6,6 +6,7 @@ import { displayTaskDuration, displayTaskTime, maxTaskMinutes, taskPlan } from '
 
 export type Teammate = { workspace_id: string; workspace_name: string; target_id: string; kind: 'account' | 'artisan';
   user_id: string | null; display_name: string; role: string; has_access: boolean };
+const quickDurations = [[30, '30 min'], [60, '1 h'], [120, '2 h'], [240, '4 h'], [480, '8 h']] as const;
 const destinationKey = (member: Teammate) => [member.workspace_id, member.kind, member.target_id].join(':');
 export type EditableTask = { id: string; title: string; workspace_id: string | null; assignee_id: string | null; assignee_artisan_id: string | null; starts_at: string | null; ends_at: string | null };
 type SaveAction = (previous: string | null, form: FormData) => Promise<string | null>;
@@ -90,10 +91,14 @@ export default function IndependentTaskForm({ teammates, save, task, autoFocus }
               </select>
             </label>
             {mode === 'duration'
-              ? <label>Durée (en minutes)
+              ? <div className="stack"><label>Durée (en minutes)
                   <input name="duration" type="number" inputMode="numeric" min="1" max={maxTaskMinutes} step="1"
                     placeholder="Ex. 90" value={duration} onChange={event => setDuration(event.target.value)} />
                 </label>
+                <div role="group" aria-label="Durées rapides" style={{display:'flex',gap:6,flexWrap:'wrap'}}>
+                  {quickDurations.map(([minutes,label])=><button key={minutes} type="button" className="secondary"
+                    aria-pressed={duration === String(minutes)} onClick={()=>setDuration(String(minutes))}>{label}</button>)}
+                </div></div>
               : <label>Fin (heure de Paris)
                   <input name="end" type="datetime-local" value={end} onChange={event => setEnd(event.target.value)} />
                 </label>}

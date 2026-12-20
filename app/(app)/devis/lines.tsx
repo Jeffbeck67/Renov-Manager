@@ -1,6 +1,6 @@
 'use client';
 import {useState} from 'react';
-import {lineCents,quoteTotals} from '@/lib/renov-calculations';
+import {lineCents,quoteTotals} from '@/lib/quote';
 export type Line={label:string;quantity:number;unit:string;price:number;vat:number};
 const euro=(n:number)=>n.toLocaleString('fr-FR',{style:'currency',currency:'EUR'});
 

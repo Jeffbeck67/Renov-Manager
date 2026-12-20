@@ -1,18 +1,21 @@
-export type Line = { quantity: number | string; unit_price: number | string; vat_rate: number | string };
+export type QuoteLineAmounts = { quantity: number; price: number; vat: number };
 
-const cents = (n: number) => Math.round((n + Number.EPSILON) * 100);
-
-/** Totaux calculés en centimes ; la TVA est arrondie une fois par taux. */
-export function quoteTotals(lines: Line[]) {
-  const bases = new Map<number, number>();
-  for (const l of lines) {
-    const rate = Number(l.vat_rate);
-    bases.set(rate, (bases.get(rate) ?? 0) + cents(Number(l.quantity) * Number(l.unit_price)));
-  }
-  const vat = [...bases].sort((a, b) => a[0] - b[0])
-    .map(([rate, base]) => ({ rate, base: base / 100, amount: Math.round((base * rate) / 100) / 100 }));
-  const ht = [...bases.values()].reduce((a, b) => a + b, 0) / 100;
-  const ttc = (cents(ht) + vat.reduce((a, v) => a + cents(v.amount), 0)) / 100;
-  return { ht, vat, ttc };
+/** Quantities have at most 3 decimal places and unit prices 2. Returns cents. */
+export function lineCents(quantity: number, price: number): number {
+  const quantityMilli = BigInt(Math.round(quantity * 1000));
+  const priceCents = BigInt(Math.round(price * 100));
+  return Number((quantityMilli * priceCents + 500n) / 1000n);
 }
-export const lineTotal = (l: Line) => cents(Number(l.quantity) * Number(l.unit_price)) / 100;
+
+/** Preserve the detailed quote editor's policy: round HT, then VAT, per line. */
+export function quoteTotals(rows: readonly QuoteLineAmounts[]) {
+  let ht = 0;
+  let vat = 0;
+  for (const row of rows) {
+    const lineHt = lineCents(row.quantity, row.price);
+    const rateHundredths = BigInt(Math.round(row.vat * 100));
+    ht += lineHt;
+    vat += Number((BigInt(lineHt) * rateHundredths + 5000n) / 10000n);
+  }
+  return { ht, vat };
+}

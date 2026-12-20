@@ -78,12 +78,6 @@ export async function updateTask(f: FormData) {
   check(await supabase.from('tasks').update(taskFields(f, path)).eq('id', tid).select('id'), path);
   done(path);
 }
-export async function setTaskStatus(f: FormData) {
-  const { supabase } = await requireCompany();
-  const tid = id(f, 'id'), path = `/taches/${tid}`;
-  check(await supabase.from('tasks').update({ status: str(f, 'status') }).eq('id', tid).select('id'), path);
-  done(path);
-}
 export async function addMaterial(f: FormData) {
   const { supabase } = await requireManager();
   const task_id = id(f, 'task_id'), path = `/taches/${task_id}`;

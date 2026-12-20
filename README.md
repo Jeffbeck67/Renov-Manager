@@ -100,3 +100,35 @@ Sur Vercel, cibler seulement la préversion de la branche `develop` : `RENOV_PV_
 Après déploiement, ouvrir `/reception-gmail` depuis la préversion et autoriser Google avec le même compte vérifié que celui du manager. Le jeton de renouvellement est chiffré et réservé au serveur ; la connexion est révocable. Le PV est envoyé de ce Gmail à ce même compte seulement. Une signature seule n'autorise aucun envoi si l'option n'a pas été confirmée. Un résultat Gmail incertain n'est jamais relancé automatiquement : vérifier d'abord le dossier Messages envoyés.
 
 Les six modèles de chantier proposent trois à six tâches principales (quatre pour une salle de bain). Les sous-étapes restent dans la description du lot ; elles ne génèrent ni tâche séparée, ni durée ou liste de matériel automatique. Les tâches du catalogue technique restent disponibles séparément lorsqu’un métré est utile.
+
+### Parcours navigateur (données jetables uniquement)
+
+Les tests Playwright couvrent la création d’un client depuis un chantier, les modèles
+salle de bain et personnalisé, la persistance du statut et les deux parcours artisan.
+Ils exigent un serveur HTTP local et refusent les adresses de déploiements distants.
+
+```sh
+npx playwright install chromium --only-shell
+node tests/e2e/fixture.mjs
+```
+
+Dans un autre terminal :
+
+```sh
+NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:3101 \
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=fixture-only \
+NEXT_PUBLIC_SITE_URL=http://127.0.0.1:3100 \
+npm run dev -- --hostname 127.0.0.1 --port 3100
+```
+
+Dans un troisième terminal :
+
+```sh
+RENOV_E2E_DISPOSABLE=yes RENOV_E2E_MANAGER_EMAIL=manager@example.test \
+RENOV_E2E_MANAGER_PASSWORD=fixture-only npm run test:e2e
+```
+
+La fixture simule l’API ; elle ne vérifie ni les droits ni les transactions PostgreSQL.
+Pour tester une base réelle, reliez l’instance locale à une base **isolée et jetable**,
+préparez un manager fictif déjà rattaché à un espace et passez ses identifiants de test.
+N’utilisez jamais de base ni de compte réels, et désactivez les envois externes.

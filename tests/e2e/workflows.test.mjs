@@ -1,0 +1,152 @@
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { chromium } from 'playwright';
+
+const url = new URL(process.env.RENOV_E2E_URL ?? 'http://127.0.0.1:3100');
+assert.ok(url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname),
+  'Les tests écrivent des données de test : utiliser uniquement une instance locale reliée à une base jetable.');
+assert.equal(process.env.RENOV_E2E_DISPOSABLE, 'yes', 'Confirmer que la base locale est jetable.');
+const email = process.env.RENOV_E2E_MANAGER_EMAIL;
+const password = process.env.RENOV_E2E_MANAGER_PASSWORD;
+assert.ok(email && password, 'Utiliser un manager fictif déjà rattaché à un espace de test.');
+const tag = 'Audit ' + randomUUID().slice(0, 8);
+let browser;
+let context;
+
+before(async () => {
+  browser = await chromium.launch({ executablePath: process.env.RENOV_E2E_CHROMIUM || undefined });
+  context = await browser.newContext({ baseURL: url.origin, viewport: { width: 390, height: 844 } });
+  context.setDefaultTimeout(7500);
+  const page = await context.newPage();
+  await page.goto('/connexion');
+  await page.getByLabel('E-mail', { exact: true }).fill(email);
+  await page.getByLabel('Mot de passe', { exact: true }).fill(password);
+  await page.getByRole('button', { name: 'Se connecter' }).click();
+  await page.getByRole('heading', { name: 'Tableau de bord', exact: true }).waitFor();
+  await page.close();
+});
+after(async () => { await browser?.close(); });
+
+const steps = ['Préparation du chantier', 'Carrelage et plâtre', 'Plomberie sanitaire', 'Électricité'];
+async function createProject(page, { name, client, preset, omitElectrical = false, rename }) {
+  await page.goto('/?view=projects&new=1');
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Nom', { exact: true }).fill(name);
+  if (client) {
+    await dialog.locator('select[name=client_id]').selectOption('new');
+    await dialog.getByLabel('Nom du client').fill(client);
+  }
+  if (preset) {
+    await dialog.getByLabel('Type de chantier').selectOption({ label: 'Rénovation de salle de bain' });
+    await dialog.getByText('Tâches principales (4)', { exact: true }).waitFor();
+    if (omitElectrical) await dialog.getByRole('checkbox', { name: 'Électricité' }).uncheck();
+    if (rename) {
+      const row = dialog.getByRole('checkbox', { name: 'Préparation du chantier' }).locator('../..');
+      await row.getByText('Renommer', { exact: true }).click();
+      await row.getByLabel('Intitulé de la tâche').fill(rename);
+    }
+  }
+  await dialog.getByRole('button', { name: 'Créer', exact: true }).click();
+  await page.getByRole('heading', { name, exact: true }).first().waitFor();
+  await page.waitForURL(u => u.searchParams.has('project') && !u.searchParams.has('new'));
+}
+function tasks(page) { return page.locator('article.rm-task'); }
+async function assertTaskNames(page, names) {
+  assert.equal(await tasks(page).count(), names.length);
+  for (const name of names) await tasks(page).getByRole('link', { name: new RegExp(name, 'u') }).waitFor();
+}
+
+test('client sans coordonnées et quatre tâches de salle de bain, enregistrés après actualisation', async () => {
+  const page = await context.newPage();
+  try {
+    const client = tag + ' Client';
+    await createProject(page, { name: tag + ' Salle de bain', client, preset: true });
+    await page.reload();
+    await page.getByText('Client : ' + client, { exact: true }).waitFor();
+    await assertTaskNames(page, steps);
+  } finally { await page.close(); }
+});
+
+test('personnalisation du modèle : tâche décochée, renommage et chantier libre', async () => {
+  const page = await context.newPage();
+  try {
+    const rename = tag + ' Dépose';
+    await createProject(page, { name: tag + ' Salle de bain personnalisée', preset: true, omitElectrical: true, rename });
+    await assertTaskNames(page, [rename, steps[1], steps[2]]);
+    await createProject(page, { name: tag + ' Chantier libre' });
+    assert.equal(await tasks(page).count(), 0);
+  } finally { await page.close(); }
+});
+
+test('le changement de statut persiste après actualisation', async () => {
+  const page = await context.newPage();
+  try {
+    await createProject(page, { name: tag + ' Statuts', preset: true });
+    const card = tasks(page).filter({ has: page.getByRole('link', { name: /Préparation du chantier/u }) });
+    await card.getByLabel('Statut — Préparation du chantier', { exact: true }).selectOption('doing');
+    const inProgress = page.locator('.rm-column').filter({ has: page.getByRole('heading', { name: /^En cours/u }) });
+    await inProgress.getByRole('link', { name: /Préparation du chantier/u }).waitFor();
+    await page.waitForFunction(() => !document.querySelector('[aria-busy="true"]'));
+    await page.reload();
+    await inProgress.getByRole('link', { name: /Préparation du chantier/u }).waitFor();
+  } finally { await page.close(); }
+});
+
+test('une fiche sans compte est créée sans adresse et apparaît dans les choix d’assignation', async () => {
+  const page = await context.newPage();
+  try {
+    const name = tag + ' Artisan';
+    await createProject(page, { name: tag + ' Chantier de test' });
+    const project = new URL(page.url()).searchParams.get('project');
+    await page.goto('/?view=artisans&new=1');
+    const dialog = page.getByRole('dialog');
+    await dialog.getByLabel('Nom', { exact: true }).fill(name);
+    await dialog.getByRole('button', { name: 'Créer la fiche', exact: true }).click();
+    await page.waitForURL(u => u.searchParams.has('person'));
+    await page.getByText('Fiche artisan créée sans compte.', { exact: true }).waitFor();
+    await page.goto('/?view=tasks&new=1&project=' + project);
+    const select = page.getByRole('dialog').locator('select[name=artisan_id]');
+    const assigned = await select.selectOption({ label: name });
+    assert.equal(assigned.length, 1);
+  } finally { await page.close(); }
+});
+
+test('la création avec invitation génère un lien sans envoyer de message', async () => {
+  const page = await context.newPage();
+  try {
+    const name = tag + ' Collaborateur';
+    await page.goto('/?view=artisans&new=1');
+    const dialog = page.getByRole('dialog');
+    await dialog.getByLabel('Nom', { exact: true }).fill(name);
+    await dialog.getByRole('checkbox', { name: 'Générer une invitation à l’application' }).check();
+    await dialog.getByLabel('Adresse e-mail (obligatoire pour l’invitation)').fill(randomUUID() + '@example.test');
+    await dialog.getByRole('button', { name: 'Créer et générer l’invitation', exact: true }).click();
+    await page.waitForURL(u => u.searchParams.has('person'));
+    await page.getByText('Fiche créée. Le lien d’invitation est prêt à être partagé.', { exact: true }).waitFor();
+  } finally { await page.close(); }
+});
+
+test('la modification d’une tâche validée exige une confirmation de réouverture', async () => {
+  const page = await context.newPage();
+  try {
+    await createProject(page, { name: tag + ' Validation', preset: true });
+    const card = tasks(page).filter({ has: page.getByRole('link', { name: /Préparation du chantier/u }) });
+    await card.getByLabel('Statut — Préparation du chantier', { exact: true }).selectOption('done');
+    await card.getByRole('button', { name: 'Valider les travaux' }).click();
+    await card.getByText('✓ Validée', { exact: true }).waitFor();
+    await card.getByRole('link', { name: /Préparation du chantier/u }).click();
+    const modal = page.getByRole('dialog');
+    await modal.locator('select[name=status]').selectOption('doing');
+    const confirm = modal.getByRole('checkbox', { name: /Je confirme la réouverture/u });
+    assert.equal(await confirm.getAttribute('required'), '');
+    await modal.getByRole('button', { name: 'OK' }).click();
+    assert.equal(await modal.isVisible(), true);
+    await confirm.check();
+    await modal.getByRole('button', { name: 'OK' }).click();
+    await modal.waitFor({ state: 'hidden' });
+    await page.reload();
+    assert.equal(await card.getByLabel('Statut — Préparation du chantier', { exact: true }).inputValue(), 'doing');
+    assert.equal(await card.getByText('✓ Validée', { exact: true }).count(), 0);
+  } finally { await page.close(); }
+});

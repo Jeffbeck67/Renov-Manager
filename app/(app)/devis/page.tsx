@@ -3,7 +3,7 @@ import Link from 'next/link';
 import {redirect} from 'next/navigation';
 import {createClient} from '@/lib/supabase/server';
 import Lines from './lines';
-import {lineCents} from '@/lib/renov-calculations';
+import {lineCents} from '@/lib/quote';
 import {Submit} from '@/components/Submit';
 import PrintButton from './print-button';
 const states:Record<string,string>={draft:'Brouillon',sent:'Envoyé',accepted:'Accepté',rejected:'Refusé',cancelled:'Annulé'};
