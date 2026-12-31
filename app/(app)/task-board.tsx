@@ -1,5 +1,7 @@
 'use client';
+import {Tr} from '@/components/Language';
 import Link from 'next/link';
+import {useTranslate} from '@/components/Language';
 import {useRouter} from 'next/navigation';
 import {useRef,useState,type ReactNode} from 'react';
 import {Submit} from '@/components/Submit';
@@ -13,6 +15,7 @@ type Override = { task:Snapshot; pending:boolean };
 type Props = {cards:Card[];filter:string;project:string;empty:ReactNode;changeStatus:(change:Change)=>Promise<Result>;validate:(data:FormData)=>Promise<void>};
 export function TaskBoard({cards,filter,project,empty,changeStatus,validate}: Props) {
  const router = useRouter();
+ const tr=useTranslate();
  const [overrides,setOverrides] = useState<Record<string,Override>>({});
  const [error,setError] = useState('');
  const requests = useRef(new Set<string>());
@@ -28,7 +31,7 @@ export function TaskBoard({cards,filter,project,empty,changeStatus,validate}: Pr
  async function change(card:Card, status:TaskStatus) {
   if (status===card.status || requests.current.has(card.id)) return;
   const reopening = requiresReopenConfirmation(Boolean(card.validated_at),status);
-  if (reopening && !window.confirm(reopenWarning)) return;
+  if (reopening && !window.confirm(tr(reopenWarning))) return;
   requests.current.add(card.id);
   setError('');
   const previous = overrides[card.id];
@@ -50,25 +53,25 @@ export function TaskBoard({cards,filter,project,empty,changeStatus,validate}: Pr
  }
 
  return <section className="rm-panel">
-   <div className="rm-panel-head"><h2>{heading} <span className="rm-count">{visible.length}</span></h2>
-    {!project&&filter&&<Link href="/?view=tasks">Toutes les tâches →</Link>}</div>
-   {error&&<p role="alert" className="notice error">{error}</p>}
-   {Object.values(overrides).some(x=>x.pending)&&<p role="status" className="muted">Enregistrement du statut…</p>}
+   <div className="rm-panel-head"><h2><Tr text={heading}/> <span className="rm-count">{visible.length}</span></h2>
+    {!project&&filter&&<Link href="/?view=tasks"><Tr text={"Toutes les tâches →"}/></Link>}</div>
+   {error&&<p role="alert" className="notice error"><Tr text={error}/></p>}
+   {Object.values(overrides).some(x=>x.pending)&&<p role="status" className="muted"><Tr text={"Enregistrement du statut…"}/></p>}
    {visible.length?<div className={'rm-kanban rm-kanban-'+columns.length}>
     {columns.map(status=><div className="rm-column" key={status}>
-     <h3><span className={'rm-dot '+status}/>{taskLabels[status]}<span className="rm-count">{visible.filter(x=>x.status===status).length}</span></h3>
+     <h3><span className={'rm-dot '+status}/><Tr text={taskLabels[status]}/><span className="rm-count">{visible.filter(x=>x.status===status).length}</span></h3>
      {visible.filter(x=>x.status===status).map(card=><article className="rm-task" key={card.id}>
       {card.body}
-      {card.validated_at&&<span className="rm-pill done">✓ Validée</span>}
-      <div className="rm-task-form"><label>Statut<select aria-label={'Statut — '+card.title} value={card.status} aria-busy={card.pending} disabled={card.pending}
+      {card.validated_at&&<span className="rm-pill done"><Tr text={"✓ Validée"}/></span>}
+      <div className="rm-task-form"><label><Tr text={"Statut"}/><select aria-label={'Statut — '+card.title} value={card.status} aria-busy={card.pending} disabled={card.pending}
         onChange={event=>void change(card,event.currentTarget.value as TaskStatus)}>
-       {taskStatuses.map(s=><option key={s} value={s}>{taskLabels[s]}</option>)}
-      </select></label><small>{card.pending?'Enregistrement…':'Enregistrement automatique'}</small></div>
+       {taskStatuses.map(s=><option key={s} value={s}><Tr text={taskLabels[s]}/></option>)}
+      </select></label><small><Tr text={card.pending?'Enregistrement…':'Enregistrement automatique'}/></small></div>
       {card.status==='done'&&!card.validated_at&&!card.pending&&<form action={validate} className="rm-task-form">
-       <p className="muted">Terminée, en attente de validation du Manager.</p>
+       <p className="muted"><Tr text={"Terminée, en attente de validation du Manager."}/></p>
        <input type="hidden" name="return_filter" value={filter}/><input type="hidden" name="return_project" value={project}/>
        <input type="hidden" name="table" value="validate_task"/><input type="hidden" name="id" value={card.id}/>
-       <input type="hidden" name="version" value={card.version}/><Submit className="rm-primary">Valider les travaux</Submit>
+       <input type="hidden" name="version" value={card.version}/><Submit className="rm-primary"><Tr text={"Valider les travaux"}/></Submit>
       </form>}
      </article>)}
     </div>)}
@@ -78,7 +81,7 @@ export function TaskBoard({cards,filter,project,empty,changeStatus,validate}: Pr
 export function EditTaskStatus({status,validated}:{status:TaskStatus;validated:boolean}) {
  const [next,setNext]=useState(status);
  const reopening=requiresReopenConfirmation(validated,next);
- return <><label>Statut<select name="status" value={next} onChange={e=>setNext(e.target.value as TaskStatus)}>
-  {taskStatuses.map(s=><option key={s} value={s}>{taskLabels[s]}</option>)}
- </select></label>{reopening&&<label className="check"><input type="checkbox" name="confirm_reopen" value="yes" required style={{width:18,height:18,minHeight:0}}/>Je confirme la réouverture et l’annulation de la validation du Manager.</label>}</>;
+ return <><label><Tr text={"Statut"}/><select name="status" value={next} onChange={e=>setNext(e.target.value as TaskStatus)}>
+  {taskStatuses.map(s=><option key={s} value={s}><Tr text={taskLabels[s]}/></option>)}
+ </select></label>{reopening&&<label className="check"><input type="checkbox" name="confirm_reopen" value="yes" required style={{width:18,height:18,minHeight:0}}/><Tr text={"Je confirme la réouverture et l’annulation de la validation du Manager."}/></label>}</>;
 }
