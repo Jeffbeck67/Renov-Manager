@@ -1,4 +1,5 @@
-import {Tr} from '@/components/Language';
+import TranslateTask from '@/components/TranslateTask';
+import {Tr,CatalogText} from '@/components/Language';
 import Link from 'next/link';
 import {cookies} from 'next/headers';
 import {normalizeLocale,translate} from '@/lib/i18n';
@@ -96,9 +97,9 @@ export default async function Simple({searchParams}: {
     const action = manager ? (t.status==='done'&&!t.validated_at?'validate':null) : t.status==='todo'?'doing':t.status==='doing'?'done':null;
     const owner = allowed.find(a=>a.id===t.artisan_id)?.name;
     return <details key={t.id} className={styles.row}>
-      <summary>{t.title}<span className={styles.meta}>{[translate(locale,isLate(t)?'En retard':statusLabel(t)),byProject.get(t.project_id)?.name,
+      <summary><CatalogText text={t.title}/><span className={styles.meta}>{[translate(locale,isLate(t)?'En retard':statusLabel(t)),byProject.get(t.project_id)?.name,
         manager ? owner : null,t.end_date ? translate(locale,'Échéance')+' : '+t.end_date.split('-').reverse().join('/') : null].filter(Boolean).join(' · ')}</span></summary>
-      {t.description && <p>{t.description}</p>}
+      {t.description && <p><CatalogText text={t.description}/></p>}<TranslateTask task={t.id}/>
       <p><Link href={'/photos?task='+t.id}><Tr text={"Voir les photos"}/></Link></p>
       {!manager && t.status!=='done' && !t.validated_at && <TaskPhotoUpload workspaceId={t.workspace_id} taskId={t.id} userId={user.id}/>}
       {action && <form action={act}>

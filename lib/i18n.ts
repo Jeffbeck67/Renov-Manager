@@ -682,7 +682,33 @@ export const messages:Record<string,string>={
   "Réinitialiser le mot de passe": "إعادة تعيين كلمة المرور",
   "Nouveau mot de passe": "كلمة مرور جديدة",
   "Envoyer le lien": "إرسال الرابط",
-  "Retour à la connexion": "العودة إلى تسجيل الدخول"
+  "Retour à la connexion": "العودة إلى تسجيل الدخول",
+  "Traduire le contenu de cette tâche": "ترجمة محتوى هذه المهمة",
+  "Traduire en français": "الترجمة إلى الفرنسية",
+  "Traduire en arabe": "الترجمة إلى العربية",
+  "Traduction IA (indicative)": "ترجمة آلية (للاسترشاد)",
+  "Traduction en cours…": "جارٍ الترجمة…",
+  "Traduction indisponible. Réessayez.": "الترجمة غير متاحة. حاول مجددًا.",
+  "Limite de traduction atteinte. Réessayez plus tard.": "تم بلوغ حد الترجمة. حاول لاحقًا.",
+  "Afficher le texte original": "عرض النص الأصلي",
+  "La traduction envoie uniquement le texte de la tâche ou du rapport au service IA. Elle peut être facturée. Vérifiez les consignes techniques avant intervention.": "ترسل الترجمة نص المهمة أو التقرير فقط إلى خدمة الذكاء الاصطناعي. قد تُفرض رسوم. تحقق من التعليمات الفنية قبل العمل.",
+  "Traduire le compte rendu": "ترجمة تقرير العمل",
+  "Phase": "المرحلة",
+  "Comptes rendus": "تقارير العمل",
+  "Matériel nécessaire": "المواد اللازمة",
+  "Tâches principales": "المهام الرئيسية",
+  "Non défini": "غير محدد",
+  "Actif": "نشط",
+  "Inactif": "غير نشط",
+  "Rendement indicatif à adapter aux conditions du chantier. Matériel à compléter selon le produit et les métrés.": "معدل تقديري يجب تعديله وفق ظروف الموقع. تُستكمل المواد حسب المنتج والقياسات.",
+  "Contrôles ou comptes rendus indisponibles.": "الفحوص أو التقارير غير متاحة.",
+  "Aucune modification : le statut est déjà enregistré.": "لا يوجد تعديل: الحالة محفوظة بالفعل.",
+  "Statut de la tâche enregistré.": "تم حفظ حالة المهمة.",
+  "Statut enregistré.": "تم حفظ الحالة.",
+  "Invitation annulée.": "تم إلغاء الدعوة.",
+  "E-mail ou mot de passe incorrect, ou adresse non confirmée.": "البريد أو كلمة المرور غير صحيحة أو البريد غير مؤكد."
 };
 export function normalizeLocale(value:unknown):Locale{return value==='ar'?'ar':'fr';}
 export function translate(locale:Locale,text:string):string{return locale==='ar'?(Object.hasOwn(messages,text)?messages[text]:text):text;}
+
+export function translateCatalog(locale:Locale,text:string):string{if(locale==='fr')return text;return text.split('\n').map(line=>line.startsWith('Phase : ')?translate(locale,'Phase')+' : '+translate(locale,line.slice(8)):translate(locale,line)).join('\n');}
