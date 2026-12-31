@@ -1,3 +1,4 @@
+import {Tr} from '@/components/Language';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import ManagerNav from '@/components/ManagerNav';
@@ -45,8 +46,8 @@ async function pages<T>(read: (from: number, to: number) => PromiseLike<{ data: 
 function DownloadLinks({ id }: { id: string }) {
   const url = '/api/chantier-export?project=' + id;
   return <div className="rm-form-actions">
-    <a className="rm-primary" href={url}>Télécharger le ZIP</a>
-    <a href={url + '&photos=0'}>ZIP sans photos</a>
+    <a className="rm-primary" href={url}><Tr text={"Télécharger le ZIP"}/></a>
+    <a href={url + '&photos=0'}><Tr text={"ZIP sans photos"}/></a>
   </div>;
 }
 
@@ -119,69 +120,69 @@ export default async function Archives({ searchParams }: {
     <ManagerNav active="archives" />
     <div className="rm-content stack" style={{ maxWidth: 1120 }}>
       <header className="rm-heading">
-        <div><p className="rm-eyebrow">ORGANISATION</p><h1>Archives des chantiers</h1>
-          <p>Consultez et exportez les dossiers terminés ou archivés.</p></div>
-        <Link href={detail ? back : '/?view=dashboard'}>{detail ? 'Retour aux archives' : 'Tableau de bord'}</Link>
+        <div><p className="rm-eyebrow"><Tr text={"ORGANISATION"}/></p><h1><Tr text={"Archives des chantiers"}/></h1>
+          <p><Tr text={"Consultez et exportez les dossiers terminés ou archivés."}/></p></div>
+        <Link href={detail ? back : '/?view=dashboard'}><Tr text={detail ? 'Retour aux archives' : 'Tableau de bord'}/></Link>
       </header>
       {params.erreur && <p role="alert" className="notice error">{params.erreur === 'confirmation'
         ? 'Confirmez la réactivation du chantier.' : 'Le chantier n’a pas pu être réactivé.'}</p>}
-      {params.restored && <p role="status" className="notice">Chantier réactivé en préparation.</p>}
+      {params.restored && <p role="status" className="notice"><Tr text={"Chantier réactivé en préparation."}/></p>}
       {!detail && <form method="get" className="rm-panel stack">
         <div className="grid">
           <label>Rechercher un chantier, un client ou une adresse
             <input name="q" defaultValue={query} maxLength={120} placeholder="Ex. Salle de bain ou Mme Martin" />
           </label>
-          <label>Année des travaux ou de la réception<select name="annee" defaultValue={year}>
-            <option value="">Toutes les années</option>
+          <label><Tr text={"Année des travaux ou de la réception"}/><select name="annee" defaultValue={year}>
+            <option value=""><Tr text={"Toutes les années"}/></option>
             {year && !years.includes(year) && <option value={year}>{year}</option>}
             {years.map(value => <option key={value} value={value}>{value}</option>)}
           </select></label>
         </div>
-        <div className="rm-form-actions"><button type="submit" className="rm-primary">Rechercher</button>
-          {(query || year) && <Link href="/archives">Effacer les filtres</Link>}</div>
+        <div className="rm-form-actions"><button type="submit" className="rm-primary"><Tr text={"Rechercher"}/></button>
+          {(query || year) && <Link href="/archives"><Tr text={"Effacer les filtres"}/></Link>}</div>
       </form>}
-      {!records && <p role="alert">Archives indisponibles. Réessayez.</p>}
+      {!records && <p role="alert"><Tr text={"Archives indisponibles. Réessayez."}/></p>}
       {records && !matches.length && <section className="rm-panel">
         {detail ? 'Ce dossier n’est pas accessible dans les archives.' : query || year
           ? 'Aucun dossier ne correspond à ces filtres.' : 'Aucun chantier archivé ou terminé.'}
       </section>}
       {matches.map(record => <section className="rm-panel stack" key={record.id}>
         <div className="between">
-          <h2>{record.name}</h2><span className="rm-pill">{record.status === 'archived' ? 'Archivé' : 'Terminé'}</span>
+          <h2>{record.name}</h2><span className="rm-pill"><Tr text={record.status === 'archived' ? 'Archivé' : 'Terminé'}/></span>
         </div>
-        {record.client && <p>Client : {record.client}</p>}
+        {record.client && <p><Tr text={"Client :"}/> {record.client}</p>}
         {record.address && <p>{record.address}</p>}
         {!!record.years.length && <p>Travaux ou réception : {record.years.join(', ')}</p>}
         <p>{record.tasks.filter(task => task.status === 'done' && task.validated_at).length}/{record.tasks.length} tâches validées</p>
-        {!detail && <Link href={detailUrl(record.id)}>Consulter le dossier</Link>}
+        {!detail && <Link href={detailUrl(record.id)}><Tr text={"Consulter le dossier"}/></Link>}
         <DownloadLinks id={record.id} />
         {detail ? <>
           {record.description && <p>{record.description}</p>}
-          <h3>Tâches et planning</h3>
-          {!record.tasks.length && <p>Aucune tâche.</p>}
+          <h3><Tr text={"Tâches et planning"}/></h3>
+          {!record.tasks.length && <p><Tr text={"Aucune tâche."}/></p>}
           {!!record.tasks.length && <ul>
             {record.tasks.map(task => <li key={task.id}>
               <strong>{task.title}</strong> · {taskStatus[task.status] ?? task.status}
               {(task.start_date || task.end_date) && <> · {fmtDate(task.start_date)} – {fmtDate(task.end_date)}</>}
               {task.validated_at && <> · Validée le {fmtDate(task.validated_at)}</>}
-              {' · '}<Link href={'/photos?task=' + task.id}>Photos</Link>
+              {' · '}<Link href={'/photos?task=' + task.id}><Tr text={"Photos"}/></Link>
             </li>)}
           </ul>}
-          <h3>Réception</h3>
-          {!record.receptions.length && <p>Aucune réception enregistrée.</p>}
+          <h3><Tr text={"Réception"}/></h3>
+          {!record.receptions.length && <p><Tr text={"Aucune réception enregistrée."}/></p>}
           {record.receptions.map(reception => <p key={reception.id}>
             <Link href={'/documents?type=reception&project=' + record.id + '&reception=' + reception.id}>PV de réception du {fmtDate(reception.visit_date)}</Link>
           </p>)}
         </> : <details>
-          <summary>Réactiver ce chantier</summary>
+          <summary><Tr text={"Réactiver ce chantier"}/></summary>
           <form action={restore} className="stack">
             <input type="hidden" name="id" value={record.id} />
-            <label className="check"><input type="checkbox" name="confirm" value="yes" required />Je confirme la remise en préparation, sans modifier les tâches ni les documents existants.</label>
-            <button type="submit" className="secondary">Réactiver</button>
+            <label className="check"><input type="checkbox" name="confirm" value="yes" required /><Tr text={"Je confirme la remise en préparation, sans modifier les tâches ni les documents existants."}/></label>
+            <button type="submit" className="secondary"><Tr text={"Réactiver"}/></button>
           </form>
         </details>}
       </section>)}
-      <p className="muted">L’export contient des données confidentielles. Le ZIP complet inclut les photos de Renov Manager, jusqu’à 500 photos et 50 Mo au total.</p>
+      <p className="muted"><Tr text={"L’export contient des données confidentielles. Le ZIP complet inclut les photos de Renov Manager, jusqu’à 500 photos et 50 Mo au total."}/></p>
     </div>
   </div>;
 }

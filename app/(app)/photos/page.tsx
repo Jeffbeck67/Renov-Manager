@@ -1,3 +1,4 @@
+import {Tr} from '@/components/Language';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import TaskPhotoUpload from '@/components/TaskPhotoUpload';
@@ -15,19 +16,19 @@ export default async function Photos({ searchParams }: { searchParams: Promise<{
     const selected = projects.data?.find(project => project.id === q.project);
     const tasks = selected ? await db.from('tasks').select('id,title').eq('project_id', selected.id).order('title') : null;
     return <section className="rm-panel stack" style={{ maxWidth: 900, margin: '20px auto' }}>
-      <h1>Photos de chantier</h1><Link href="/">Retour</Link>
-      {projects.error || tasks?.error ? <p role="alert">Galerie indisponible.</p> : <>
+      <h1><Tr text={"Photos de chantier"}/></h1><Link href="/"><Tr text={"Retour"}/></Link>
+      {projects.error || tasks?.error ? <p role="alert"><Tr text={"Galerie indisponible."}/></p> : <>
         <form method="get" className="grid">
-          <label>Chantier<select name="project" defaultValue={selected?.id || ''} required>
-            <option value="">Choisir un chantier</option>
+          <label><Tr text={"Chantier"}/><select name="project" defaultValue={selected?.id || ''} required>
+            <option value=""><Tr text={"Choisir un chantier"}/></option>
             {(projects.data ?? []).map(project => <option key={project.id} value={project.id}>{project.name}</option>)}
           </select></label>
-          <button>Afficher</button>
+          <button><Tr text={"Afficher"}/></button>
         </form>
         {selected && <>
           <h2>{selected.name}</h2>
           {(tasks?.data ?? []).map(task => <p key={task.id}><Link href={'/photos?task=' + task.id}>{task.title} →</Link></p>)}
-          {!tasks?.data?.length && <p>Aucune tâche.</p>}
+          {!tasks?.data?.length && <p><Tr text={"Aucune tâche."}/></p>}
         </>}
       </>}
     </section>;
@@ -35,7 +36,7 @@ export default async function Photos({ searchParams }: { searchParams: Promise<{
 
   const { data: task, error } = await db.from('tasks')
     .select('id,title,workspace_id,project_id,validated_at').eq('id', q.task).maybeSingle();
-  if (error || !task) return <section className="rm-panel"><h1>Tâche inaccessible</h1><Link href="/">Retour</Link></section>;
+  if (error || !task) return <section className="rm-panel"><h1><Tr text={"Tâche inaccessible"}/></h1><Link href="/"><Tr text={"Retour"}/></Link></section>;
 
   const prefix = task.workspace_id + '/' + task.id;
   const bucket = db.storage.from(TASK_PHOTO_BUCKET);
@@ -43,7 +44,7 @@ export default async function Photos({ searchParams }: { searchParams: Promise<{
     bucket.list(prefix, { limit: 100 }),
     db.from('projects').select('status').eq('id', task.project_id).maybeSingle(),
   ]);
-  if (folders.error) return <section className="rm-panel"><p role="alert">Impossible de charger cette galerie.</p><Link href="/">Retour</Link></section>;
+  if (folders.error) return <section className="rm-panel"><p role="alert"><Tr text={"Impossible de charger cette galerie."}/></p><Link href="/"><Tr text={"Retour"}/></Link></section>;
 
   const groups = await Promise.all((folders.data ?? []).filter(folder => !folder.id).map(async folder => {
     const directory = prefix + '/' + folder.name;
@@ -62,15 +63,15 @@ export default async function Photos({ searchParams }: { searchParams: Promise<{
   const validStatus = project.data?.status === 'preparation' || project.data?.status === 'in_progress';
   const date = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', dateStyle: 'medium', timeStyle: 'short' });
   return <div style={{ maxWidth: 1000, margin: 'auto', padding: 20 }}>
-    <header className="rm-heading"><div><h1>Photos : {task.title}</h1><p>Galerie privée de la tâche</p></div>
-      <Link href="/">Retour</Link><Link href="/interventions">Mes interventions</Link>
+    <header className="rm-heading"><div><h1><Tr text={"Photos :"}/> {task.title}</h1><p><Tr text={"Galerie privée de la tâche"}/></p></div>
+      <Link href="/"><Tr text={"Retour"}/></Link><Link href="/interventions"><Tr text={"Mes interventions"}/></Link>
     </header>
-    {!task.validated_at && validStatus && <section className="rm-panel"><h2>Ajouter une photo</h2>
+    {!task.validated_at && validStatus && <section className="rm-panel"><h2><Tr text={"Ajouter une photo"}/></h2>
       <TaskPhotoUpload workspaceId={task.workspace_id} taskId={task.id} userId={user.id} refreshGallery />
     </section>}
-    {(groups.some(group => group.error) || urls.error) && <p role="alert">Certaines photographies n’ont pas pu être chargées.</p>}
+    {(groups.some(group => group.error) || urls.error) && <p role="alert"><Tr text={"Certaines photographies n’ont pas pu être chargées."}/></p>}
     <section className="rm-panel">
-      {!items.length ? <p>Aucune photo.</p> : <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(220px,1fr))', gap: 12 }}>
+      {!items.length ? <p><Tr text={"Aucune photo."}/></p> : <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(220px,1fr))', gap: 12 }}>
         {items.map(item => {
           const signedUrl = signedByPath.get(item.path);
           if (!signedUrl) return null;

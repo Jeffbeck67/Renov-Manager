@@ -1,5 +1,6 @@
 'use client';
 
+import {Tr} from '@/components/Language';
 import Link from 'next/link';
 import { useRef, useState } from 'react';
 import { supplyQuantity } from '@/lib/renov-calculations';
@@ -90,8 +91,8 @@ export default function Planner({ projects, templates, materials }: {
         <select disabled={locked} value={mode} onChange={event => {
           setMode(event.target.value as Mode); reset(); setDraft(emptyProject);
         }}>
-          <option value="new">Créer un nouveau chantier</option>
-          <option value="existing" disabled={!projects.length}>Ajouter des tâches à un chantier existant</option>
+          <option value="new"><Tr text={"Créer un nouveau chantier"}/></option>
+          <option value="existing" disabled={!projects.length}><Tr text={"Ajouter des tâches à un chantier existant"}/></option>
         </select>
       </label>
       {mode === 'existing' && <label>Chantier
@@ -106,60 +107,60 @@ export default function Planner({ projects, templates, materials }: {
         <textarea disabled={Boolean(busy)} rows={5} maxLength={maxDescription} value={description}
           onChange={event => updateDescription(event.target.value)} placeholder="Ex. Rénover la salle de bain : déposer 20 m² de carrelage, puis poser une douche…"/>
       </label>
-      <p className="muted">L’analyse envoie le texte et le catalogue au fournisseur IA via Vercel. Évitez les noms et coordonnées dans la dictée. L’appel peut être facturé ; aucune analyse ne se lance automatiquement.</p>
+      <p className="muted"><Tr text={"L’analyse envoie le texte et le catalogue au fournisseur IA via Vercel. Évitez les noms et coordonnées dans la dictée. L’appel peut être facturé ; aucune analyse ne se lance automatiquement."}/></p>
       <button type="button" disabled={locked || !targetReady || description.trim().length < 10}
-        onClick={() => run('generate')} className="rm-primary">{busy === 'generate' ? 'Analyse en cours…' : 'Analyser et préparer un brouillon'}</button>
+        onClick={() => run('generate')} className="rm-primary"><Tr text={busy === 'generate' ? 'Analyse en cours…' : 'Analyser et préparer un brouillon'}/></button>
     </section>
-    {error && <p role="alert" className="notice error">{error}</p>}
+    {error && <p role="alert" className="notice error"><Tr text={error}/></p>}
     {done && <p role="status" className="notice">
       {done.createdProject ? 'Chantier créé. ' : ''}{done.count} tâche(s) enregistrée(s).{' '}
-      <Link href={'/?view=projects&project=' + encodeURIComponent(done.project)}>Voir le chantier</Link>
+      <Link href={'/?view=projects&project=' + encodeURIComponent(done.project)}><Tr text={"Voir le chantier"}/></Link>
     </p>}
     <section className="rm-panel stack" ref={preview} tabIndex={-1} aria-labelledby="renov-ai-review">
-      <h2 id="renov-ai-review">Proposition à vérifier</h2>
+      <h2 id="renov-ai-review"><Tr text={"Proposition à vérifier"}/></h2>
       {warnings.map((warning, i) => <p key={i} className="notice">{warning}</p>)}
       {mode === 'new' && <fieldset className="stack" disabled={locked}>
-        <legend>Nouveau chantier</legend>
-        <label>Nom du chantier<input maxLength={250} value={draft.name} onChange={e => updateDraft({ name: e.target.value })}/></label>
-        <label>Adresse (facultative)<input maxLength={500} value={draft.address} onChange={e => updateDraft({ address: e.target.value })}/></label>
-        <label>Description du chantier (facultative)<textarea maxLength={maxProjectDescription} value={draft.description} onChange={e => updateDraft({ description: e.target.value })}/></label>
+        <legend><Tr text={"Nouveau chantier"}/></legend>
+        <label><Tr text={"Nom du chantier"}/><input maxLength={250} value={draft.name} onChange={e => updateDraft({ name: e.target.value })}/></label>
+        <label><Tr text={"Adresse (facultative)"}/><input maxLength={500} value={draft.address} onChange={e => updateDraft({ address: e.target.value })}/></label>
+        <label><Tr text={"Description du chantier (facultative)"}/><textarea maxLength={maxProjectDescription} value={draft.description} onChange={e => updateDraft({ description: e.target.value })}/></label>
       </fieldset>}
       {rows.map((row, i) => {
         const template = templates.find(t => t.id === row.template_id);
         return <fieldset key={i} disabled={locked} className="stack" style={{ border: '1px solid #dbe2eb', padding: 12, borderRadius: 8 }}>
           <legend>{template?.category ?? 'Tâche libre'}</legend>
-          <label>Tâche {i + 1}<input maxLength={250} value={row.title} onChange={e => patch(i, { title: e.target.value })}/></label>
+          <label><Tr text={"Tâche"}/> {i + 1}<input maxLength={250} value={row.title} onChange={e => patch(i, { title: e.target.value })}/></label>
           {template && <>
             <label>Quantité ({template.unit})<input type="number" min=".001" max="1000000" step=".001" value={row.quantity ?? ''}
               placeholder={mode === 'new' ? 'Facultative, à préciser plus tard' : 'À renseigner'}
               onChange={e => patch(i, { quantity: e.target.value === '' ? null : Number(e.target.value) })}/></label>
             {row.quantity !== null
-              ? <p>Charge : {fmt(row.quantity * Number(template.minutes_per_unit) / 60)} h</p>
-              : <p className="muted">Sans quantité, aucune durée ni fourniture n’est calculée.</p>}
+              ? <p><Tr text={"Charge :"}/> {fmt(row.quantity * Number(template.minutes_per_unit) / 60)} h</p>
+              : <p className="muted"><Tr text={"Sans quantité, aucune durée ni fourniture n’est calculée."}/></p>}
             {row.quantity !== null && <label className="check"><input type="checkbox" checked={row.generate}
-              onChange={e => patch(i, { generate: e.target.checked })}/>Générer le matériel</label>}
+              onChange={e => patch(i, { generate: e.target.checked })}/><Tr text={"Générer le matériel"}/></label>}
             {row.generate && row.quantity !== null && materials.filter(m => m.template_id === template.id).map((material, j) =>
               <small key={j}>{material.name} : {fmt(supplyQuantity(row.quantity!, material.coefficient, material.round_up))} {material.unit}</small>)}
           </>}
           {(mode === 'existing' || !template)
-            ? <label>Précisions<textarea maxLength={1000} value={row.notes} onChange={e => patch(i, { notes: e.target.value })}/></label>
-            : row.notes && <small className="muted">À vérifier : {row.notes} (note de brouillon, non enregistrée).</small>}
+            ? <label><Tr text={"Précisions"}/><textarea maxLength={1000} value={row.notes} onChange={e => patch(i, { notes: e.target.value })}/></label>
+            : row.notes && <small className="muted"><Tr text={"À vérifier :"}/> {row.notes} (note de brouillon, non enregistrée).</small>}
           <button type="button" className="secondary" onClick={() => {
             setRows(old => old.filter((_, n) => n !== i)); setConfirmed(false);
-          }}>Retirer la tâche {i + 1}</button>
+          }}><Tr text={"Retirer la tâche"}/> {i + 1}</button>
         </fieldset>;
       })}
       <label>Ajouter une tâche manuellement
         <select disabled={locked} value={selection} onChange={e => setSelection(e.target.value)}>
-          <option value="">Sélectionner</option>
-          {mode === 'new' && <option value="custom">Tâche libre</option>}
+          <option value=""><Tr text={"Sélectionner"}/></option>
+          {mode === 'new' && <option value="custom"><Tr text={"Tâche libre"}/></option>}
           {templates.map(template => <option key={template.id} value={template.id}>{template.category} • {template.name}</option>)}
         </select>
       </label>
-      <button type="button" className="secondary" disabled={locked || !selection || rows.length >= maxRows} onClick={add}>Ajouter au brouillon</button>
-      {rows.length > 0 && <strong>Charge estimée : {fmt(rows.reduce((total, row) =>
+      <button type="button" className="secondary" disabled={locked || !selection || rows.length >= maxRows} onClick={add}><Tr text={"Ajouter au brouillon"}/></button>
+      {rows.length > 0 && <strong><Tr text={"Charge estimée :"}/> {fmt(rows.reduce((total, row) =>
         total + (row.quantity ?? 0) * Number(templates.find(t => t.id === row.template_id)?.minutes_per_unit || 0) / 60, 0))} h (tâches chiffrées)</strong>}
-      <p className="muted">Les tâches sont créées sans intervenant ni dates. Aucun achat automatique.</p>
+      <p className="muted"><Tr text={"Les tâches sont créées sans intervenant ni dates. Aucun achat automatique."}/></p>
       <label className="check">
         <input type="checkbox" disabled={locked} checked={confirmed} onChange={event => setConfirmed(event.target.checked)}/>
         J’ai vérifié le brouillon et je confirme son enregistrement.
