@@ -1,3 +1,4 @@
+import {Tr} from '@/components/Language';
 import { wantsSimpleMode } from '@/lib/view-mode';
 import SimpleHeader from '../mode-simple/simple-header';
 import simpleStyles from '../mode-simple/simple.module.css';
@@ -103,10 +104,10 @@ function TodoRows({ rows, heading, id, userId, teammates, simple }: {
               {owner && !simple && <form action={changeTodo}>
                 <input type="hidden" name="action" value="delete" />
                 <input type="hidden" name="id" value={todo.id} />
-                <Submit className="secondary" confirm={'Supprimer « ' + todo.title + ' » ?'}>Supprimer</Submit>
+                <Submit className="secondary" confirm={'Supprimer « ' + todo.title + ' » ?'}><Tr text={"Supprimer"}/></Submit>
               </form>}
               {owner && !simple && <details className="rm-todo-edit">
-                <summary>Modifier</summary>
+                <summary><Tr text={"Modifier"}/></summary>
                 <IndependentTaskForm task={{ id: todo.id, title: todo.title, workspace_id: todo.workspace_id,
                   assignee_id: todo.assignee_id, assignee_artisan_id: todo.assignee_artisan_id, starts_at: todo.starts_at, ends_at: todo.ends_at }}
                   teammates={teammates} save={saveTask} />
@@ -146,8 +147,8 @@ export default async function PersonalTodos({ searchParams }: {
       <div className="rm-content">
         {!simple && <header className="rm-heading">
           <div>
-            <p className="rm-eyebrow">ORGANISATION</p>
-            <h1>À faire</h1>
+            <p className="rm-eyebrow"><Tr text={"ORGANISATION"}/></p>
+            <h1><Tr text={"À faire"}/></h1>
             <p>Vos tâches, sans chantier. Notez-les, assignez-les ou planifiez-les selon vos besoins.</p>
           </div>
           {!isManager && <Link href="/interventions">← Mes interventions</Link>}

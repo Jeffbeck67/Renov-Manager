@@ -1,4 +1,5 @@
 'use client';
+import {Tr} from '@/components/Language';
 import Link from 'next/link';
 import { useState } from 'react';
 import { Submit } from '@/components/Submit';
@@ -9,7 +10,7 @@ export default function ArtisanCreationForm({ action }: { action: (form: FormDat
   return (
     <form action={action} className="stack">
       <input type="hidden" name="table" value="create_artisan" />
-      <label>Nom<input name="name" required maxLength={collaboratorLimits.name} placeholder="Nom complet" /></label>
+      <label><Tr text={"Nom"}/><input name="name" required maxLength={collaboratorLimits.name} placeholder="Nom complet" /></label>
       <label>Adresse e-mail {invite ? '(obligatoire pour l’invitation)' : '(facultatif)'}
         <input type="email" name="email" required={invite} maxLength={collaboratorLimits.email} autoComplete="email" />
       </label>
@@ -22,14 +23,14 @@ export default function ArtisanCreationForm({ action }: { action: (form: FormDat
         Générer une invitation à l’application
       </label>
       {invite ? <>
-        <label>Rôle<select name="invite_role" defaultValue="artisan" required>
-          <option value="artisan">Artisan — ses interventions</option>
-          <option value="manager">Manager — accès complet</option>
+        <label><Tr text={"Rôle"}/><select name="invite_role" defaultValue="artisan" required>
+          <option value="artisan"><Tr text={"Artisan — ses interventions"}/></option>
+          <option value="manager"><Tr text={"Manager — accès complet"}/></option>
         </select></label>
-        <p className="muted">Un lien personnel valable sept jours sera généré. Vous pourrez le partager après la création.</p>
-      </> : <p className="muted">Vous pourrez affecter des tâches à cette fiche sans créer de compte. Une invitation pourra être ajoutée plus tard.</p>}
-      <div className="rm-form-actions"><Link href="/?view=artisans">Annuler</Link>
-        <Submit className="rm-primary">{invite ? 'Créer et générer l’invitation' : 'Créer la fiche'}</Submit>
+        <p className="muted"><Tr text={"Un lien personnel valable sept jours sera généré. Vous pourrez le partager après la création."}/></p>
+      </> : <p className="muted"><Tr text={"Vous pourrez affecter des tâches à cette fiche sans créer de compte. Une invitation pourra être ajoutée plus tard."}/></p>}
+      <div className="rm-form-actions"><Link href="/?view=artisans"><Tr text={"Annuler"}/></Link>
+        <Submit className="rm-primary"><Tr text={invite ? 'Créer et générer l’invitation' : 'Créer la fiche'}/></Submit>
       </div>
     </form>
   );

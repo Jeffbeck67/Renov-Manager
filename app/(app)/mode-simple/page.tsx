@@ -1,4 +1,7 @@
+import {Tr} from '@/components/Language';
 import Link from 'next/link';
+import {cookies} from 'next/headers';
+import {normalizeLocale,translate} from '@/lib/i18n';
 import { redirect } from 'next/navigation';
 import { cache, type ReactNode } from 'react';
 import { createClient } from '@/lib/supabase/server';
@@ -49,7 +52,7 @@ async function act(form: FormData) {
 
 function Group({title, rows, empty}: {title:string; rows:ReactNode[]; empty:string}) {
   return <section className={styles.section}><h2>{title} <small>({rows.length})</small></h2>
-    <div className={styles.cards}>{rows.length ? rows : <p className={styles.empty}>{empty}</p>}</div>
+    <div className={styles.cards}>{rows.length ? rows : <p className={styles.empty}><Tr text={empty}/></p>}</div>
   </section>;
 }
 
@@ -58,9 +61,10 @@ export default async function Simple({searchParams}: {
 }) {
   const {db,user} = await session();
   const q = await searchParams;
+  const locale=normalizeLocale((await cookies()).get('rm_locale')?.value);
   await db.rpc('accept_artisan_invites');
   const memberships = await db.from('memberships').select('workspace_id,role').eq('user_id',user.id).eq('active',true);
-  if (memberships.error) return <p role="alert" className="notice error">Impossible de charger votre espace. Réessayez.</p>;
+  if (memberships.error) return <p role="alert" className="notice error"><Tr text={"Impossible de charger votre espace. Réessayez."}/></p>;
   const memberRows = memberships.data ?? [];
   const manager = memberRows.find(m=>m.role==='manager');
   const projectsView = Boolean(manager && q.section==='chantiers');
@@ -81,7 +85,7 @@ export default async function Simple({searchParams}: {
       return [tasks,projectIds.length ? await db.from('projects').select('id,name,address,status').in('id',projectIds) : {data:[],error:null}] as const;
     })();
   if (artisans.error || taskResult.error || projectResult.error) return <div className={styles.shell}>{header}
-    <p role="alert" className="notice error">Impossible de charger les tâches et chantiers. Réessayez.</p></div>;
+    <p role="alert" className="notice error"><Tr text={"Impossible de charger les tâches et chantiers. Réessayez."}/></p></div>;
   const projects: Project[] = (projectResult.data ?? []).filter(p=>p.status!=='closed'&&p.status!=='archived');
   const byProject = new Map(projects.map(p=>[p.id,p]));
   const tasks: Task[] = (taskResult.data ?? []).filter(t=>byProject.has(t.project_id));
@@ -92,23 +96,23 @@ export default async function Simple({searchParams}: {
     const action = manager ? (t.status==='done'&&!t.validated_at?'validate':null) : t.status==='todo'?'doing':t.status==='doing'?'done':null;
     const owner = allowed.find(a=>a.id===t.artisan_id)?.name;
     return <details key={t.id} className={styles.row}>
-      <summary>{t.title}<span className={styles.meta}>{[isLate(t)?'En retard':statusLabel(t),byProject.get(t.project_id)?.name,
-        manager ? owner : null,t.end_date ? 'Échéance : '+t.end_date.split('-').reverse().join('/') : null].filter(Boolean).join(' · ')}</span></summary>
+      <summary>{t.title}<span className={styles.meta}>{[translate(locale,isLate(t)?'En retard':statusLabel(t)),byProject.get(t.project_id)?.name,
+        manager ? owner : null,t.end_date ? translate(locale,'Échéance')+' : '+t.end_date.split('-').reverse().join('/') : null].filter(Boolean).join(' · ')}</span></summary>
       {t.description && <p>{t.description}</p>}
-      <p><Link href={'/photos?task='+t.id}>Voir les photos</Link></p>
+      <p><Link href={'/photos?task='+t.id}><Tr text={"Voir les photos"}/></Link></p>
       {!manager && t.status!=='done' && !t.validated_at && <TaskPhotoUpload workspaceId={t.workspace_id} taskId={t.id} userId={user.id}/>}
       {action && <form action={act}>
         <input type="hidden" name="id" value={t.id}/><input type="hidden" name="workspace" value={t.workspace_id}/>
         <input type="hidden" name="version" value={t.version}/><input type="hidden" name="action" value={action}/>
         {project && <input type="hidden" name="project" value={project.id}/>}
-        <Submit className="rm-primary">{action==='validate'?'Valider la tâche':action==='doing'?'Je commence':'Terminer'}</Submit>
+        <Submit className="rm-primary"><Tr text={action==='validate'?'Valider la tâche':action==='doing'?'Je commence':'Terminer'}/></Submit>
       </form>}
     </details>;
   };
   return <div className={styles.shell}>{header}
-    {q.erreur && <p role="alert" className="notice error">La tâche n’a pas été modifiée. Elle a peut-être déjà changé. Réessayez.</p>}
-    {q.ok && <p role="status" className="notice">Modification enregistrée.</p>}
-    {!projectsView && <p><Link href="/a-faire">Voir les tâches indépendantes</Link></p>}
+    {q.erreur && <p role="alert" className="notice error"><Tr text={"La tâche n’a pas été modifiée. Elle a peut-être déjà changé. Réessayez."}/></p>}
+    {q.ok && <p role="status" className="notice"><Tr text={"Modification enregistrée."}/></p>}
+    {!projectsView && <p><Link href="/a-faire"><Tr text={"Voir les tâches indépendantes"}/></Link></p>}
     {projectsView ? project
       ? <Group title={project.name} rows={tasks.filter(t=>t.project_id===project.id).map(row)} empty="Aucune tâche pour ce chantier."/>
       : <Group title="Chantiers actifs" empty="Aucun chantier actif." rows={projects.map(p=><div key={p.id} className={styles.row}><Link href={path+'?section=chantiers&chantier='+p.id}>{p.name}</Link>

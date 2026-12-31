@@ -1,5 +1,6 @@
 'use client';
 
+import {Tr} from '@/components/Language';
 import { createBrowserClient } from '@supabase/ssr';
 import { useRouter } from 'next/navigation';
 import { useRef, useState, type ChangeEvent, type FormEvent } from 'react';
@@ -90,11 +91,11 @@ export default function TaskPhotoUpload({ workspaceId, taskId, userId, refreshGa
     {selection && <>
       <p style={{ margin: 0, overflowWrap: 'anywhere' }}>Photo sélectionnée : {selection.file.name}</p>
       {canKeepOriginal
-        ? <label className="check"><input type="checkbox" checked={original} disabled={busy} onChange={event => setOriginal(event.target.checked)} /> Conserver l’original (sans compression)</label>
+        ? <label className="check"><input type="checkbox" checked={original} disabled={busy} onChange={event => setOriginal(event.target.checked)} /> <Tr text={"Conserver l’original (sans compression)"}/></label>
         : <small className="muted">{selection.mime === 'image/heic' ? 'Le HEIC sera converti en JPEG si votre navigateur peut le lire.' : 'Original trop volumineux (plus de 5 Mo) : la photo sera optimisée.'}</small>}
-      <button type="submit" className="rm-primary" disabled={busy || inspecting} style={{ justifySelf: 'start', minHeight: 44 }}>Ajouter la photo</button>
+      <button type="submit" className="rm-primary" disabled={busy || inspecting} style={{ justifySelf: 'start', minHeight: 44 }}><Tr text={"Ajouter la photo"}/></button>
     </>}
-    {inspecting && <p role="status">Lecture de la photo…</p>}
+    {inspecting && <p role="status"><Tr text={"Lecture de la photo…"}/></p>}
     {status && <p className={status.type === 'error' ? 'notice error' : 'notice'} role={status.type === 'error' ? 'alert' : 'status'}>{status.text}</p>}
   </form>;
 }
