@@ -22,7 +22,7 @@ export default function ProjectPlanField() {
   </label>
   <input type="hidden" name="project_plan" value={JSON.stringify(payload)}/>
   {preset && <fieldset className="stack" style={{border:'1px solid #d5dbe2',borderRadius:8,padding:12}}>
-   <legend>Tâches principales ({payload.length})</legend>
+   <legend><Tr text="Tâches principales"/> ({payload.length})</legend>
    <p className="muted"><Tr text={"Décochez les tâches inutiles. Le détail reste dans la description de chaque tâche."}/></p>
    {rows.map((row,i)=><div key={row.title} style={{padding:'8px 0',borderBottom:'1px solid #e4e9ef'}}>
     <label className="check">

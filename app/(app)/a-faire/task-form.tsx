@@ -1,5 +1,6 @@
 'use client';
 
+import {Tr} from '@/components/Language';
 import { useActionState, useState } from 'react';
 import { Submit } from '@/components/Submit';
 import { displayTaskDuration, displayTaskTime, maxTaskMinutes, taskPlan } from '@/lib/independent-task-plan';
@@ -39,10 +40,10 @@ export default function IndependentTaskForm({ teammates, save, task, autoFocus, 
   }
   const person = teammates.find(member => destination === destinationKey(member));
 
-  const assignment = <label><span id={titleId + "-assign-label"}>Assigner à</span>
+  const assignment = <label><span id={titleId + "-assign-label"}><Tr text={"Assigner à"}/></span>
     <select aria-labelledby={titleId + "-assign-label"} name="destination" value={destination} onChange={event => setDestination(event.target.value)}>
-      <option value="">Moi uniquement</option>
-      {destination && !person && <option value={destination} disabled>Personne indisponible</option>}
+      <option value=""><Tr text={"Moi uniquement"}/></option>
+      {destination && !person && <option value={destination} disabled><Tr text={"Personne indisponible"}/></option>}
       {Array.from(groups, ([id, members]) => <optgroup key={id} label={members[0].workspace_name}>
         {members.map(member => <option key={destinationKey(member)} value={destinationKey(member)}>
           {member.display_name} ({member.role === 'manager' ? 'Manager' : member.has_access ? 'Artisan' : 'Artisan, sans accès pour le moment'})
@@ -61,10 +62,10 @@ export default function IndependentTaskForm({ teammates, save, task, autoFocus, 
       {simple && assignment}
       <Submit className="rm-primary">{task ? 'Enregistrer' : 'Ajouter'}</Submit>
       <details className="rm-todo-options" open={task ? true : undefined}>
-        <summary>{simple ? 'Plus d’options' : 'Assigner et planifier'} <small>(facultatif)</small></summary>
+        <summary>{simple ? 'Plus d’options' : 'Assigner et planifier'} <small><Tr text={"(facultatif)"}/></small></summary>
         <div className="rm-todo-fields">
           {!simple && assignment}
-          {!teammates.length && <small className="muted">Aucun autre collaborateur actif dans votre espace.</small>}
+          {!teammates.length && <small className="muted"><Tr text={"Aucun autre collaborateur actif dans votre espace."}/></small>}
           <small className="muted" aria-live="polite">
             {person ? (person.has_access ? `Visible par vous et ${person.display_name}.`
               : 'Visible uniquement par vous jusqu’au rattachement d’un compte actif à cette fiche.') : destination
@@ -75,7 +76,7 @@ export default function IndependentTaskForm({ teammates, save, task, autoFocus, 
             <label>Début (heure de Paris)
               <input name="start" type="datetime-local" value={start} onChange={event => setStart(event.target.value)} />
             </label>
-            <label><span id={titleId + "-mode-label"}>Calcul du créneau</span>
+            <label><span id={titleId + "-mode-label"}><Tr text={"Calcul du créneau"}/></span>
               <select aria-labelledby={titleId + "-mode-label"} name="mode" value={mode} onChange={event => {
                 if (event.target.value === 'end') {
                   if (plan?.end) setEnd(plan.end);
@@ -85,8 +86,8 @@ export default function IndependentTaskForm({ teammates, save, task, autoFocus, 
                   setMode('duration');
                 }
               }}>
-                <option value="duration">Saisir la durée</option>
-                <option value="end">Saisir la fin</option>
+                <option value="duration"><Tr text={"Saisir la durée"}/></option>
+                <option value="end"><Tr text={"Saisir la fin"}/></option>
               </select>
             </label>
             {mode === 'duration'
@@ -109,7 +110,7 @@ export default function IndependentTaskForm({ teammates, save, task, autoFocus, 
           </output>
           {(start || duration || end) && <button className="secondary rm-todo-clear" type="button" onClick={() => {
             setStart(''); setEnd(''); setDuration('');
-          }}>Retirer le créneau</button>}
+          }}><Tr text={"Retirer le créneau"}/></button>}
         </div>
       </details>
       {error && <p role="alert" className="notice error rm-todo-form-error">{error}</p>}

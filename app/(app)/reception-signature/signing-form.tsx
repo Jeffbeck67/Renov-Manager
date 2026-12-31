@@ -1,4 +1,5 @@
 'use client';
+import {Tr} from '@/components/Language';
 import { useActionState, useRef, useState, type PointerEvent } from 'react';
 import { Submit } from '@/components/Submit';
 import { receptionOutcomes, type Strokes } from '@/lib/reception';
@@ -41,7 +42,7 @@ function SignaturePad({ name, label }: { name: string; label: string }) {
         fill="none" stroke="#15263b" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>)}
     </svg>
     <input type="hidden" name={name} value={JSON.stringify(lines.filter(line=>line.length>=2))} />
-    <button className="secondary" type="button" onClick={()=>{data.current=[]; active.current=null; show();}}>Effacer {label.toLowerCase()}</button>
+    <button className="secondary" type="button" onClick={()=>{data.current=[]; active.current=null; show();}}><Tr text={"Effacer"}/> {label.toLowerCase()}</button>
   </fieldset>;
 }
 
@@ -58,24 +59,24 @@ export default function SigningForm({ id, hash, client, manager, hasOpenReserves
  return <form action={action} className="stack">
   <input type="hidden" name="id" value={id}/><input type="hidden" name="hash" value={hash}/>
   <label>Décision de réception
-   <select name="decision" required value={decision} onChange={event=>setDecision(event.target.value)}><option value="">Choisir la décision</option>
+   <select name="decision" required value={decision} onChange={event=>setDecision(event.target.value)}><option value=""><Tr text={"Choisir la décision"}/></option>
     {allowed.map(x=><option key={x} value={x}>{receptionOutcomes[x]}</option>)}
    </select>
   </label>
   <div className="grid">
-   <div className="stack"><label>Nom du client ou de son représentant<input name="client" value={clientName} onChange={event=>setClientName(event.target.value)} maxLength={150} required /></label><SignaturePad name="client_strokes" label="Signature du client"/></div>
-   <div className="stack"><label>Nom du manager<input name="manager" value={managerName} onChange={event=>setManagerName(event.target.value)} maxLength={150} required /></label><SignaturePad name="manager_strokes" label="Signature du manager"/></div>
+   <div className="stack"><label><Tr text={"Nom du client ou de son représentant"}/><input name="client" value={clientName} onChange={event=>setClientName(event.target.value)} maxLength={150} required /></label><SignaturePad name="client_strokes" label="Signature du client"/></div>
+   <div className="stack"><label><Tr text={"Nom du manager"}/><input name="manager" value={managerName} onChange={event=>setManagerName(event.target.value)} maxLength={150} required /></label><SignaturePad name="manager_strokes" label="Signature du manager"/></div>
   </div>
   <label className="check"><input type="checkbox" name="consent" value="yes" checked={consent} onChange={event=>setConsent(event.target.checked)} required />
    Les deux signataires ont relu ce procès-verbal et acceptent d’enregistrer cette version avec leurs signatures.</label>
-  <p className="muted">Le document signé ne pourra plus être modifié. Les levées de réserves restent suivies à part.</p>
+  <p className="muted"><Tr text={"Le document signé ne pourra plus être modifié. Les levées de réserves restent suivies à part."}/></p>
   {managerDelivery ? <>
    <input type="hidden" name="manager_delivery_address" value={managerDelivery}/>
    <label className="check"><input type="checkbox" name="send_manager" value="yes" defaultChecked />
     Après signature, envoyer le PV uniquement à votre compte manager : {managerDelivery}.</label>
-  </> : <p className="muted">Envoi e-mail non activé pour votre compte. Le PDF signé restera téléchargeable.</p>}
-  {managerDelivery && <p className="muted">Le client ne recevra aucun e-mail.</p>}
+  </> : <p className="muted"><Tr text={"Envoi e-mail non activé pour votre compte. Le PDF signé restera téléchargeable."}/></p>}
+  {managerDelivery && <p className="muted"><Tr text={"Le client ne recevra aucun e-mail."}/></p>}
   {error&&<p role="alert" className="notice error">{error}</p>}
-  <Submit className="rm-primary">Enregistrer le PV signé</Submit>
+  <Submit className="rm-primary"><Tr text={"Enregistrer le PV signé"}/></Submit>
  </form>;
 }

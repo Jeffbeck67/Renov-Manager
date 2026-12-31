@@ -1,3 +1,4 @@
+import {Tr} from '@/components/Language';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
@@ -61,7 +62,7 @@ function DeliveryStatus({delivery, pilot, id}: {delivery:DeliveryRow|null;pilot:
  return <section className="stack" aria-label="Envoi au manager">
   <p role="status">{state} · {delivery.recipient}</p>
   {retryable&&<form action={retryDelivery}><input type="hidden" name="id" value={id}/>
-    <Submit className="secondary">Réessayer l’envoi au manager</Submit>
+    <Submit className="secondary"><Tr text={"Réessayer l’envoi au manager"}/></Submit>
   </form>}
  </section>;
 }
@@ -83,27 +84,27 @@ export default async function SignReception({searchParams}: {searchParams:Promis
  const preview=previewResult.data as {data:ReceiptSnapshot;hash:string}|null;
  const signed=signedResult.data as Omit<SignedReceipt,'client_signature'|'manager_signature'|'reception_id'>|null;
  const s=signed?.snapshot??preview?.data;
- if (!s || signedResult.error) return <section className="rm-panel" style={{margin:20}}><h1>PV indisponible</h1><p>Ce document est réservé au manager du chantier et doit être activé dans cet environnement.</p><Link href="/gestion?tab=reception">Retour aux réceptions</Link></section>;
+ if (!s || signedResult.error) return <section className="rm-panel" style={{margin:20}}><h1><Tr text={"PV indisponible"}/></h1><p><Tr text={"Ce document est réservé au manager du chantier et doit être activé dans cet environnement."}/></p><Link href="/gestion?tab=reception"><Tr text={"Retour aux réceptions"}/></Link></section>;
  const back='/gestion?tab=reception&project='+s.project_id;
  return <main className="rm-panel stack" style={{maxWidth:820,margin:'20px auto'}}>
-  <Link href={back}>← Réception du chantier</Link>
-  <Link href="/reception-gmail">Gérer l’envoi Gmail au manager</Link>
+  <Link href={back}><Tr text={"← Réception du chantier"}/></Link>
+  <Link href="/reception-gmail"><Tr text={"Gérer l’envoi Gmail au manager"}/></Link>
   <h1>{signed?'Procès-verbal de réception signé':'Relire et signer le procès-verbal'}</h1>
   <p><strong>{s.project}</strong>{s.address?' · '+s.address:''}</p>
-  <p>Date de visite : {printReceiptDate(s.date)} · Entreprise : {s.company}</p>
+  <p><Tr text={"Date de visite :"}/> {printReceiptDate(s.date)} · Entreprise : {s.company}</p>
   {s.company_details&&<p>{s.company_details}</p>}
-  {s.client&&<p>Client : {s.client}{s.client_address?' · '+s.client_address:''}</p>}
+  {s.client&&<p><Tr text={"Client :"}/> {s.client}{s.client_address?' · '+s.client_address:''}</p>}
   {s.notes&&<p style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{s.notes}</p>}
-  <h2>Réserves au moment de la réception</h2>
-  {!s.reserves.length?<p>Aucune réserve saisie.</p>:<ul>{s.reserves.map((r,i)=><li key={i}>
+  <h2><Tr text={"Réserves au moment de la réception"}/></h2>
+  {!s.reserves.length?<p><Tr text={"Aucune réserve saisie."}/></p>:<ul>{s.reserves.map((r,i)=><li key={i}>
     <strong>{r.title}</strong>{r.description?' : '+r.description:''}{r.due_date?' · Échéance '+printReceiptDate(r.due_date):''}
     {r.resolved_at?' · Levée le '+printReceiptDate(r.resolved_at):' · À lever'}
    </li>)}</ul>}
   {signed?<section className="stack">
    <p><strong>{receptionOutcomes[signed.outcome]}</strong></p>
-   <p>Enregistré le {new Date(signed.signed_at).toLocaleString('fr-FR',{timeZone:'Europe/Paris'})} par {signed.signatory_client} et {signed.signatory_manager}.</p>
-   <Link href={'/api/reception-pdf?id='+id} className="rm-primary">Télécharger le PV signé (PDF)</Link>
-   <p className="muted">Version figée. Aucun envoi au client.</p>
+   <p><Tr text={"Enregistré le"}/> {new Date(signed.signed_at).toLocaleString('fr-FR',{timeZone:'Europe/Paris'})} par {signed.signatory_client} et {signed.signatory_manager}.</p>
+   <Link href={'/api/reception-pdf?id='+id} className="rm-primary"><Tr text={"Télécharger le PV signé (PDF)"}/></Link>
+   <p className="muted"><Tr text={"Version figée. Aucun envoi au client."}/></p>
    <DeliveryStatus delivery={deliveryResult.data as DeliveryRow|null} pilot={!deliveryResult.data||deliveryResult.data.transport===mode?.transport?pilot:null} id={id}/>
   </section>:preview&&<SigningForm id={id} hash={preview.hash} client={s.client??''} manager={profileResult.data?.full_name??''}
    hasOpenReserves={s.reserves.some(v=>!v.resolved_at)} managerDelivery={deliveryResult.error ? null : pilot} save={record}/>}

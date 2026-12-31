@@ -1,5 +1,7 @@
 'use client';
 
+import {Tr} from '@/components/Language';
+import {useLocale} from '@/components/Language';
 import { useEffect, useRef, useState } from 'react';
 
 type Result = { readonly length: number; readonly isFinal: boolean; readonly [i: number]: { readonly transcript: string } };
@@ -17,6 +19,7 @@ const constructor = () => (window as SpeechWindow).SpeechRecognition ?? (window 
 export default function Dictation({ onText, onListeningChange, disabled }: {
   onText: (text: string) => void; onListeningChange: (value: boolean) => void; disabled: boolean;
 }) {
+  const locale=useLocale();
   const recorder = useRef<Recognition | null>(null);
   const [supported, setSupported] = useState<boolean | null>(null);
   const [listening, setListening] = useState(false);
@@ -38,7 +41,7 @@ export default function Dictation({ onText, onListeningChange, disabled }: {
     if (!Recognition) return;
     const current = new Recognition();
     recorder.current = current;
-    current.lang = 'fr-FR';
+    current.lang = locale==='ar'?'ar-SA':'fr-FR';
     current.continuous = false;
     current.interimResults = false;
     let hadText = false;
@@ -73,10 +76,10 @@ export default function Dictation({ onText, onListeningChange, disabled }: {
       <button className="secondary" type="button" disabled={disabled && !listening} onClick={() => {
         if (listening) recorder.current?.stop();
         else start();
-      }}>{listening ? 'Arrêter la dictée' : 'Dicter en français'}</button>
+      }}><Tr text={listening?'Arrêter la dictée':locale==='ar'?'Dicter en arabe':'Dicter en français'}/></button>
     </div>}
-    {supported === false && <small className="muted">La dictée intégrée n’est pas disponible dans ce navigateur. Utilisez le micro du clavier de votre téléphone dans le champ ci-dessous, ou écrivez.</small>}
-    {supported && <small className="muted">Selon le navigateur, la voix peut être traitée par son service de dictée. Renov Manager ne reçoit que le texte.</small>}
-    {info && <p role="status" className="muted">{info}</p>}
+    {supported === false && <small className="muted"><Tr text={"La dictée intégrée n’est pas disponible dans ce navigateur. Utilisez le micro du clavier de votre téléphone dans le champ ci-dessous, ou écrivez."}/></small>}
+    {supported && <small className="muted"><Tr text={"Selon le navigateur, la voix peut être traitée par son service de dictée. Renov Manager ne reçoit que le texte."}/></small>}
+    {info && <p role="status" className="muted"><Tr text={info}/></p>}
   </div>;
 }
