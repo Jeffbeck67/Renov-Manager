@@ -9,16 +9,17 @@ const sql=await fs.readFile(new URL('../../../supabase/baselines/v41.schema.sql'
 await pg.exec(await fs.readFile(new URL('../stubs.sql',import.meta.url),'utf8'));
 await pg.exec("create role service_role nologin bypassrls; create role supabase_admin nologin;");
 try{await pg.exec(sql);}catch(e){let p=Number(e.position)||0;console.error({code:e.code,msg:e.message,context:sql.slice(Math.max(0,p-100),p+180)});throw new Error('schema restore failed');}
+await pg.exec(await fs.readFile(new URL('../../../supabase/migrations/20261231172244_voice_plan_idempotent.sql',import.meta.url),'utf8'));
 const one=async(s,params=[]) => (await pg.query(s,params)).rows[0];
-assert.deepEqual(await one("select (select count(*)::int from pg_tables where schemaname='public' and rowsecurity) public_tables, (select count(*)::int from pg_policies where schemaname in ('public','storage')) policies, (select count(*)::int from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname in ('public','private')) routines"),{public_tables:24,policies:70,routines:60});
+assert.deepEqual(await one("select (select count(*)::int from pg_tables where schemaname='public' and rowsecurity) public_tables, (select count(*)::int from pg_policies where schemaname in ('public','storage')) policies, (select count(*)::int from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname in ('public','private')) routines"),{public_tables:24,policies:70,routines:61});
 const relations=(await pg.query(
   "select format('%I.%I',schemaname,tablename) qualified_name from pg_tables where schemaname in ('public','private') order by 1"
 )).rows;
-assert.equal(relations.length,25);
+assert.equal(relations.length,26);
 for (const {qualified_name} of relations) {
   assert.deepEqual(await one('select count(*)::int as rows from '+qualified_name),{rows:0},qualified_name);
 }
-console.log('Schema restore: 25 empty app tables (24 public RLS), 70 policies, 60 routines');
+console.log('Schema restore: 26 empty app tables (24 public RLS), 70 public/storage policies, 61 routines');
 await pg.exec("insert into auth.users(id,email) values ('00000000-0000-4000-8000-000000000011','manager@example.test'), ('00000000-0000-4000-8000-000000000012','artisan@example.test'); insert into public.profiles(id,full_name) select id,email from auth.users; insert into public.workspaces(id,name) values ('00000000-0000-4000-8000-000000000001','Audit A'), ('00000000-0000-4000-8000-000000000002','Audit B'); insert into public.memberships(workspace_id,user_id,role) values ('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000011','manager'),('00000000-0000-4000-8000-000000000002','00000000-0000-4000-8000-000000000011','manager'),('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000012','artisan'); insert into public.clients(id,workspace_id,name) values('00000000-0000-4000-8000-000000000088','00000000-0000-4000-8000-000000000002','Autre espace'); set role authenticated; select set_config('request.jwt.claims','{\"sub\":\"00000000-0000-4000-8000-000000000011\"}',false);");
 const wid='00000000-0000-4000-8000-000000000001';
 assert.deepEqual(await one(
@@ -51,6 +52,13 @@ assert.deepEqual(await one(
   "insert into public.detailed_quotes(workspace_id,project_id,reference,title,lines) values ($1,$2,'AUDIT-1','Devis fictif',$3::jsonb) returning total_ht::text,total_vat::text,total_ttc::text",
   [wid,p.id,lines]
 ),{total_ht:'0.06',total_vat:'0.02',total_ttc:'0.08'});
+const voice={mode:'existing',project:p.id,rows:[{title:'Voice test',hours:16,priority:'high',artisan_id:artisan.id,start_date:'2027-01-04'}]};
+const voiceKey='00000000-0000-4000-8000-000000000099';
+const applyVoice=(plan)=>one("select public.apply_voice_plan($1::uuid,$2::uuid,$3::jsonb) as result",[wid,voiceKey,JSON.stringify(plan)]);
+const voiceResult=await applyVoice(voice);assert.deepEqual(await applyVoice(voice),voiceResult);
+assert.equal((await one("select count(*)::int n from public.tasks where project_id=$1 and title='Voice test' and estimated_minutes=960",[p.id])).n,1);
+await assert.rejects(applyVoice({...voice,rows:[{title:'other'}]}),/Demande déjà utilisée/);
+console.log('Voice plan atomic retry and conflict passed');
 console.log('Column ACL, accountless artisan, and per-line quote totals passed');
 console.log('Project RPC: four macro tasks, inline client, atomic rollback, no duplicate, isolated client binding; task validation/reopen trigger and version passed');
 }finally{await pg.close();}

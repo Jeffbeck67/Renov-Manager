@@ -772,7 +772,24 @@ export const messages:Record<string,string>={
   "Contrôles qualité": "فحوص الجودة",
   "Phase :": "المرحلة:",
   "Réception signée": "استلام موقع",
-  "Terminé": "مكتمل"
+  "Terminé": "مكتمل",
+  "Assistant vocal": "المساعد الصوتي",
+  "Que voulez-vous faire ?": "ماذا تريد أن تفعل؟",
+  "Détection automatique": "التعرف التلقائي",
+  "Créer une tâche indépendante": "إنشاء مهمة مستقلة",
+  "Description des travaux": "وصف الأعمال",
+  "Dictez ou écrivez votre demande…": "أملِ أو اكتب طلبك…",
+  "L’analyse transmet le texte et les noms des chantiers, artisans et clients au fournisseur IA. Aucun e-mail, téléphone ou audio n’est envoyé par Renov Manager. Confirmez toujours le brouillon.": "يرسل التحليل النص وأسماء المشاريع والحرفيين والعملاء إلى مزود الذكاء الاصطناعي. لا يرسل Renov Manager البريد أو الهاتف أو الصوت. أكد المسودة دائمًا.",
+  "Type de demande": "نوع الطلب",
+  "Chantier existant": "مشروع قائم",
+  "Tâche indépendante": "مهمة مستقلة",
+  "Ajouter les tâches d’un modèle": "إضافة مهام من نموذج",
+  "J’ai vérifié le brouillon et je confirme son enregistrement.": "راجعت المسودة وأؤكد حفظها.",
+  "Confirmer la création": "تأكيد الإنشاء",
+  "tâche(s) enregistrée(s).": "مهام محفوظة.",
+  "Choisissez le chantier avant de confirmer.": "اختر المشروع قبل التأكيد.",
+  "Vérifiez et confirmez le brouillon.": "راجع المسودة وأكدها.",
+  "Enregistrement impossible. Vérifiez le brouillon et réessayez.": "تعذر الحفظ. راجع المسودة وحاول مجددًا."
 };
 export function normalizeLocale(value:unknown):Locale{return value==='ar'?'ar':'fr';}
 export function translate(locale:Locale,text:string):string{return locale==='ar'?(Object.hasOwn(messages,text)?messages[text]:text):text;}
