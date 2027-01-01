@@ -3,12 +3,12 @@ import {Tr} from '@/components/Language';
 import Link from 'next/link';
 import {useTranslate} from '@/components/Language';
 import {useRouter} from 'next/navigation';
-import {useRef,useState,type ReactNode} from 'react';
+import {useEffect,useRef,useState,type ReactNode} from 'react';
 import {Submit} from '@/components/Submit';
 import {reopenWarning,requiresReopenConfirmation,taskLabels,taskStatuses,type TaskStatus} from '@/lib/task-rules';
 
 type Snapshot = { status: TaskStatus; version:number; validated_at:string|null };
-type Card = Snapshot & {id:string; title:string; body:ReactNode};
+type Card = Snapshot & {id:string; title:string; projectId:string; projectName:string; body:ReactNode};
 type Change = { id:string; status:TaskStatus; version:number; confirmed:boolean };
 type Result = { error?:string; task?:Snapshot };
 type Override = { task:Snapshot; pending:boolean };
@@ -18,6 +18,11 @@ export function TaskBoard({cards,filter,project,empty,changeStatus,validate}: Pr
  const tr=useTranslate();
  const [overrides,setOverrides] = useState<Record<string,Override>>({});
  const [error,setError] = useState('');
+ const [mode,setMode]=useState<'status'|'project'>('status');
+ const [selectedProject,setSelectedProject]=useState('');
+ useEffect(()=>{if(!project){try{if(window.localStorage.getItem('rm-task-board-mode')==='project')setMode('project');}catch{}}},[project]);
+ function chooseMode(next:'status'|'project'){setMode(next);try{window.localStorage.setItem('rm-task-board-mode',next);}catch{}}
+ const projectOptions=Array.from(new Map(cards.map(card=>[card.projectId,card.projectName])).entries()).sort((a,b)=>a[1].localeCompare(b[1]));
  const requests = useRef(new Set<string>());
  const columns = filter==='open' ? taskStatuses.filter(status=>status!=='done') :
    filter==='pending' ? taskStatuses.filter(status=>status==='done') : taskStatuses;
@@ -25,7 +30,7 @@ export function TaskBoard({cards,filter,project,empty,changeStatus,validate}: Pr
   const local = overrides[card.id];
   if (!local || card.version > local.task.version) return {...card,pending:false};
   return {...card,...local.task,pending:local.pending};
- }).filter(card=>columns.includes(card.status) && (filter!=='pending' || !card.validated_at));
+ }).filter(card=>columns.includes(card.status) && (filter!=='pending' || !card.validated_at) && (!selectedProject || card.projectId===selectedProject));
  const heading = filter==='open'?'Tâches ouvertes':filter==='pending'?'Tâches à valider':filter==='mine'?'Mes tâches':'Tâches';
 
  async function change(card:Card, status:TaskStatus) {
@@ -52,18 +57,12 @@ export function TaskBoard({cards,filter,project,empty,changeStatus,validate}: Pr
   } finally { requests.current.delete(card.id); }
  }
 
- return <section className="rm-panel">
-   <div className="rm-panel-head"><h2><Tr text={heading}/> <span className="rm-count">{visible.length}</span></h2>
-    {!project&&filter&&<Link href="/?view=tasks"><Tr text={"Toutes les tâches →"}/></Link>}</div>
-   {error&&<p role="alert" className="notice error"><Tr text={error}/></p>}
-   {Object.values(overrides).some(x=>x.pending)&&<p role="status" className="muted"><Tr text={"Enregistrement du statut…"}/></p>}
-   {visible.length?<div className={'rm-kanban rm-kanban-'+columns.length}>
-    {columns.map(status=><div className="rm-column" key={status}>
-     <h3><span className={'rm-dot '+status}/><Tr text={taskLabels[status]}/><span className="rm-count">{visible.filter(x=>x.status===status).length}</span></h3>
-     {visible.filter(x=>x.status===status).map(card=><article className="rm-task" key={card.id}>
+ function renderCard(card:(typeof visible)[number]) {
+ return <article className="rm-task" key={card.id}>
+      <Link className="rm-task-project" href={'/?view=projects&project='+card.projectId} dir="auto">{card.projectName||<Tr text="Chantier"/>}</Link>
       {card.body}
       {card.validated_at&&<span className="rm-pill done"><Tr text={"✓ Validée"}/></span>}
-      <div className="rm-task-form"><label><Tr text={"Statut"}/><select aria-label={'Statut — '+card.title} value={card.status} aria-busy={card.pending} disabled={card.pending}
+      <div className="rm-task-form"><label><Tr text={"Statut"}/><select aria-label={tr('Statut')+' — '+tr(card.title)} value={card.status} aria-busy={card.pending} disabled={card.pending}
         onChange={event=>void change(card,event.currentTarget.value as TaskStatus)}>
        {taskStatuses.map(s=><option key={s} value={s}><Tr text={taskLabels[s]}/></option>)}
       </select></label><small><Tr text={card.pending?'Enregistrement…':'Enregistrement automatique'}/></small></div>
@@ -73,9 +72,34 @@ export function TaskBoard({cards,filter,project,empty,changeStatus,validate}: Pr
        <input type="hidden" name="table" value="validate_task"/><input type="hidden" name="id" value={card.id}/>
        <input type="hidden" name="version" value={card.version}/><Submit className="rm-primary"><Tr text={"Valider les travaux"}/></Submit>
       </form>}
-     </article>)}
+     </article>;
+ }
+ return <section className="rm-panel">
+   <div className="rm-panel-head"><h2><Tr text={heading}/> <span className="rm-count">{visible.length}</span></h2>
+    {!project&&filter&&<Link href="/?view=tasks"><Tr text={"Toutes les tâches →"}/></Link>}</div>
+   {!project&&<div className="rm-task-toolbar">
+    <div className="rm-task-modes" role="group" aria-label={tr('Affichage des tâches')}>
+     <button type="button" aria-pressed={mode==='status'} onClick={()=>chooseMode('status')}><Tr text="Par statut"/></button>
+     <button type="button" aria-pressed={mode==='project'} onClick={()=>chooseMode('project')}><Tr text="Par chantier"/></button>
+    </div>
+    <label><Tr text="Chantier"/><select value={selectedProject} onChange={e=>setSelectedProject(e.target.value)}><option value=""><Tr text="Tous les chantiers"/></option>{projectOptions.map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label>
+   </div>}
+   {error&&<p role="alert" className="notice error"><Tr text={error}/></p>}
+   {Object.values(overrides).some(x=>x.pending)&&<p role="status" className="muted"><Tr text={"Enregistrement du statut…"}/></p>}
+   {visible.length?(!project&&mode==='project'?<div className="rm-task-groups">
+    {projectOptions.filter(([id])=>visible.some(card=>card.projectId===id)).map(([id,name])=><section className="rm-task-group" key={id}>
+     <h3><Link href={'/?view=projects&project='+id} dir="auto">{name||<Tr text="Chantier"/>}</Link> <span className="rm-count">{visible.filter(card=>card.projectId===id).length}</span></h3>
+     <div className={'rm-kanban rm-kanban-'+columns.length}>{columns.map(status=><div className="rm-column" key={status}>
+      <h3><span className={'rm-dot '+status}/><Tr text={taskLabels[status]}/><span className="rm-count">{visible.filter(card=>card.projectId===id&&card.status===status).length}</span></h3>
+      {visible.filter(card=>card.projectId===id&&card.status===status).map(renderCard)}
+     </div>)}</div>
+    </section>)}
+   </div>:<div className={'rm-kanban rm-kanban-'+columns.length}>
+    {columns.map(status=><div className="rm-column" key={status}>
+     <h3><span className={'rm-dot '+status}/><Tr text={taskLabels[status]}/><span className="rm-count">{visible.filter(x=>x.status===status).length}</span></h3>
+     {visible.filter(x=>x.status===status).map(renderCard)}
     </div>)}
-   </div>:empty}
+   </div>):empty}
  </section>;
 }
 export function EditTaskStatus({status,validated}:{status:TaskStatus;validated:boolean}) {

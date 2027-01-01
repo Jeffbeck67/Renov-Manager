@@ -1,4 +1,3 @@
-import TranslateTask from '@/components/TranslateTask';
 import {Tr,CatalogText} from '@/components/Language';
 import Link from 'next/link';
 import {cookies} from 'next/headers';
@@ -99,7 +98,7 @@ export default async function Simple({searchParams}: {
     return <details key={t.id} className={styles.row}>
       <summary><CatalogText text={t.title}/><span className={styles.meta}>{[translate(locale,isLate(t)?'En retard':statusLabel(t)),byProject.get(t.project_id)?.name,
         manager ? owner : null,t.end_date ? translate(locale,'Échéance')+' : '+t.end_date.split('-').reverse().join('/') : null].filter(Boolean).join(' · ')}</span></summary>
-      {t.description && <p><CatalogText text={t.description}/></p>}<TranslateTask task={t.id}/>
+      {t.description && <p><CatalogText text={t.description}/></p>}
       <p><Link href={'/photos?task='+t.id}><Tr text={"Voir les photos"}/></Link></p>
       {!manager && t.status!=='done' && !t.validated_at && <TaskPhotoUpload workspaceId={t.workspace_id} taskId={t.id} userId={user.id}/>}
       {action && <form action={act}>

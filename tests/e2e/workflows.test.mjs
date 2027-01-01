@@ -193,3 +193,33 @@ test('la durée choisie persiste et l’édition refuse une fin avant le début'
     await dialog.getByRole('alert').filter({ hasText: /fin.*début/iu }).waitFor();
   } finally { await page.close(); }
 });
+
+
+test('le chantier est prioritaire, regroupement et langue globale français-arabe', async () => {
+  const page=await context.newPage();
+  try {
+    const name=tag+' Regroupement';
+    await createProject(page,{name,preset:true});
+    await page.goto('/?view=tasks&filter=open');
+    const projectFilter=page.locator('.rm-task-toolbar select');
+    await projectFilter.selectOption({label:name});
+    await tasks(page).first().waitFor();
+    assert.equal(await tasks(page).count(),4);
+    const first=tasks(page).first();
+    assert.equal(await first.locator('.rm-task-project').innerText(),name);
+    assert.equal(await first.locator('.rm-task-project').evaluate(e=>e.nextElementSibling?.classList.contains('rm-priority')),true);
+    assert.equal(await page.locator('.rm-translation').count(),0);
+    await page.getByRole('button',{name:'Par chantier',exact:true}).click();
+    await page.locator('.rm-task-group').first().waitFor();
+    assert.equal(await page.locator('.rm-task-group').count(),1);
+    assert.equal(await tasks(page).count(),4);
+    await page.reload();
+    await page.getByRole('button',{name:'Par chantier',exact:true,pressed:true}).waitFor();
+    await page.locator('#rm-language-select').selectOption('ar');
+    await page.waitForFunction(()=>document.documentElement.dir==='rtl');
+    await page.getByRole('button',{name:'حسب المشروع',exact:true,pressed:true}).waitFor();
+    assert.equal(await page.locator('.rm-translation').count(),0);
+    await page.locator('#rm-language-select').selectOption('fr');
+    await page.getByRole('button',{name:'Par statut',exact:true}).click();
+  } finally { await page.close(); }
+});

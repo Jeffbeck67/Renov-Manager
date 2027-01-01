@@ -1,5 +1,8 @@
 export type Locale='fr'|'ar';
 export const messages:Record<string,string>={
+  "Affichage des tâches": "عرض المهام",
+  "Par statut": "حسب الحالة",
+  "Par chantier": "حسب المشروع",
   "Tableau de bord": "لوحة التحكم",
   "Chantiers": "المشاريع",
   "Tâches": "المهام",
