@@ -1,4 +1,6 @@
 import {Tr,CatalogText} from '@/components/Language';
+import OperationalDashboard from './operational-dashboard';
+import type {Priority} from '@/lib/operational-planning';
 import { wantsSimpleMode } from '@/lib/view-mode';
 import ProjectPlanField from './project-plan-field';
 import ProjectClientField from './project-client-field';
@@ -146,6 +148,16 @@ async function changeStatus(input:{id:string; status:string; version:number; con
  return {task:result.data};
 }
 
+async function changePriority(input:{id:string;version:number;priority:Priority}) {
+ 'use server';
+ const {db,workspace}=await session();
+ if(!workspace)return {error:'Accès refusé.'};
+ if(!['urgent','high','normal','low'].includes(input.priority)||!Number.isSafeInteger(input.version))return {error:'Priorité de tâche invalide.'};
+ const result=await db.from('tasks').update({priority:input.priority}).eq('workspace_id',workspace).eq('id',input.id).eq('version',input.version).neq('status','done').select('priority,version').maybeSingle();
+ if(result.error||!result.data)return {error:result.error?.message||taskConflict};
+ return {task:{priority:String(result.data.priority),version:Number(result.data.version)}};
+}
+
 const navigation=[['dashboard','Tableau de bord','dashboard'],['projects','Chantiers','building'],['tasks','Tâches','tasks'],['planning','Planning','calendar'],['clients','Clients','clients'],['artisans','Artisans','artisans']];
 const paths:Record<string,string>={calendar:'M3 5h18v16H3z M7 2v6 M17 2v6 M3 10h18',dashboard:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',building:'M3 21h18 M5 21V8l7-5 7 5v13 M9 21v-6h6v6 M9 10h1 M14 10h1',tasks:'M8 5h13 M8 12h13 M8 19h13 M2 5l1 1 2-2 M2 12l1 1 2-2 M2 19l1 1 2-2',clients:'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8 M17 8h5 M19.5 5.5v5',artisans:'M3 16h18 M5 16v-3a7 7 0 0 1 14 0v3 M12 4v7 M2 19h20',plus:'M12 5v14 M5 12h14',arrow:'M5 12h14 M13 6l6 6-6 6'};
 function Glyph({name}:{name:string}){return <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d={paths[name]||paths.dashboard}/></svg>}
@@ -202,8 +214,8 @@ export default async function Home({searchParams}:{searchParams:Promise<{ok?:str
  const tokenResult=editingArtisan&&invitation?.status==='pending'?await db.rpc('artisan_invite_link',{p_workspace:workspace,p_artisan:editingArtisan.id}):null;
  const inviteLink=tokenResult?.data?SITE_URL+'/invitation/'+String(tokenResult.data):'';
  const inviteStatus:Record<string,string>={pending:'En attente',accepted:'Acceptée',expired:'Expirée',cancelled:'Annulée'};
- const depResult=view==='planning'?await db.from('task_dependencies').select('predecessor_id,successor_id').eq('workspace_id',workspace):null;
- if(depResult?.error)return <p role="alert">Planning : {depResult.error.message}</p>;
+ const [depResult,materialResult]=await Promise.all([view==='planning'||view==='dashboard'?db.from('task_dependencies').select('predecessor_id,successor_id').eq('workspace_id',workspace):null,view==='dashboard'?db.from('materials').select('id,project_id,task_id,name,status').eq('workspace_id',workspace):null]);
+ if(view==='planning'&&depResult?.error)return <p role="alert">Planning : {depResult.error.message}</p>;
  const dependencies=depResult?.data??[];
  return <div className="rm-workspace">
  <ManagerNav active={view} pending={pending.length}/>
@@ -213,6 +225,7 @@ export default async function Home({searchParams}:{searchParams:Promise<{ok?:str
 
  {view==='planning'&&<Planning tasks={tasks} projects={projects} artisans={artisans} dependencies={dependencies} q={q} save={save}/>}
  {view==='dashboard'&&<>{mine&&<section className="rm-panel"><div className="rm-panel-head"><h2><Tr text={"Mes tâches"}/> <span className="rm-count">{ownTasks.filter(t=>t.status!=='done').length} ouvertes</span></h2><Link href="/?view=tasks&filter=mine"><Tr text={"Mes interventions →"}/></Link></div></section>}<div className="rm-kpis rm-kpis-three">{[{title:'Chantiers actifs',value:active.length,icon:'building',sub:projects.length+' au total',href:'/?view=projects&filter=active'},{title:'Tâches ouvertes',value:openTasks.length,icon:'tasks',sub:openTasks.filter(x=>x.status==='todo').length+' à faire · '+openTasks.filter(x=>x.status==='doing').length+' en cours',href:'/?view=tasks&filter=open'},{title:'À valider',value:pending.length,icon:'tasks',sub:'Interventions terminées',href:'/?view=tasks&filter=pending'}].map(k=><Link className="rm-kpi rm-kpi-link" key={k.title} href={k.href}><div className="rm-kpi-label"><Tr text={k.title}/><span><Glyph name={k.icon}/></span></div><strong>{k.value}</strong><small><Tr text={k.sub}/></small></Link>)}</div>
+ <OperationalDashboard tasks={currentTasks.map(t=>({id:t.id,projectId:t.project_id,projectName:projects.find(p=>p.id===t.project_id)?.name||'',title:t.title,priority:t.priority||'normal',status:t.status,version:t.version,artisanId:t.artisan_id||null,artisanName:artisans.find(a=>a.id===t.artisan_id)?.name||'',endDate:t.end_date||null,days:t.estimated_minutes?Number(t.estimated_minutes)/480:t.start_date&&t.end_date?workDays(t.start_date,t.end_date):null}))} dependencies={dependencies} materials={materialResult?.data??[]} dependencyError={Boolean(depResult?.error)} materialError={Boolean(materialResult?.error)} today={new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Paris',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())} changePriority={changePriority}/>
  <div className="rm-overview"><section className="rm-panel"><div className="rm-panel-head"><h2><Tr text={"Chantiers actifs"}/></h2><Link href="/?view=projects"><Tr text={"Tous les chantiers →"}/></Link></div>{active.length?active.slice(0,6).map(x=>{const list=tasks.filter(t=>t.project_id===x.id);const pct=list.length?Math.round(list.filter(t=>t.status==='done').length/list.length*100):0;return <Link key={x.id} className="rm-project-row" href={'/?view=projects&project='+x.id}><span className="rm-tile"><Glyph name="building"/></span><span className="rm-project-name"><strong>{x.name}</strong><small>{x.address||'Adresse non renseignée'}</small><span className="rm-meter"><i style={{width:pct+'%'}}/></span></span><span>{pct}%</span></Link>}):<Empty icon="building" title="Aucun chantier actif" description="Créez votre premier chantier pour commencer le suivi." href="/?view=projects&new=1" label="Créer un chantier"/>}</section>
  <section className="rm-panel"><div className="rm-panel-head"><h2><Tr text={"Avancement global"}/></h2></div><div className="rm-ring" style={{background:'conic-gradient(#e99a46 '+progress+'%, #edf0f3 0)'}}><div><strong>{progress}%</strong><small><Tr text={"Terminées"}/></small></div></div><div style={{borderTop:'1px solid var(--rm-line)',borderBottom:'1px solid var(--rm-line)',padding:'15px 0',margin:'0 0 16px'}}><div className="between"><span style={{fontWeight:600,fontSize:13}}><Tr text={"Travail restant estimé"}/></span><strong style={{fontSize:24}}>{remainingDays.toLocaleString('fr-FR',{maximumFractionDigits:2})} j</strong></div><p className="muted" style={{margin:'4px 0 0',fontSize:11}}>Charge cumulée des tâches ouvertes sur les chantiers actifs : estimations techniques en journées de 8 h, sinon durée planifiée du lundi au vendredi. Durée entière tant que la tâche n’est pas terminée.</p>{unplannedCount>0&&<Link href="/?view=tasks&filter=open" style={{display:'block',marginTop:8,fontSize:12,color:'#9b5b16'}}>{unplannedCount} tâche{unplannedCount>1?'s':''} sans estimation — à planifier</Link>}</div>{taskStatuses.map(s=><div key={s} className="rm-legend"><span className={'rm-dot '+s}/><span><Tr text={taskLabels[s]}/></span><strong>{currentTasks.filter(x=>x.status===s).length}</strong></div>)}</section></div>
  <section className="rm-panel"><div className="rm-panel-head"><h2><Tr text={"À valider par le Manager"}/></h2><Link href="/?view=tasks&filter=pending"><Tr text={"Voir les tâches →"}/></Link></div>{pending.length?pending.map(x=><div className="rm-project-row" key={x.id}><strong>{x.title}</strong><span className="rm-pill doing"><Tr text={"À valider"}/></span></div>):<Empty icon="tasks" title="Aucune validation en attente" description="Les tâches terminées non validées apparaîtront ici."/>}</section></>}

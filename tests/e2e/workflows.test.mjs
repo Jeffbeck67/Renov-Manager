@@ -223,3 +223,31 @@ test('le chantier est prioritaire, regroupement et langue globale français-arab
     await page.getByRole('button',{name:'Par statut',exact:true}).click();
   } finally { await page.close(); }
 });
+
+
+test('tableau de bord : horizons sans date, priorité persistante et interface arabe',async()=>{
+ const page=await context.newPage();
+ try{
+  const name=tag+' Horizons';
+  await createProject(page,{name,preset:true});
+  await page.goto('/?view=dashboard');
+  const section=page.locator('.rm-operational');
+  await section.getByRole('heading',{name:'Priorités opérationnelles',exact:true}).waitFor();
+  await section.getByRole('button',{name:'Par chantier',exact:true}).click();
+  const project=section.locator('tr').filter({has:page.getByRole('link',{name,exact:true})});
+  await project.locator('td.later').getByRole('link',{name:'Préparation du chantier',exact:true}).waitFor();
+  await section.getByRole('button',{name:'Par priorité',exact:true}).click();
+  const more=section.locator('.rm-operation-column.later').getByRole('button',{name:/Afficher toutes les tâches/});
+  if(await more.count())await more.click();
+  const card=section.locator('.rm-operation-card').filter({has:page.getByRole('link',{name,exact:true})}).filter({has:page.getByRole('link',{name:'Préparation du chantier',exact:true})});
+  await card.locator('select').selectOption('urgent');
+  await section.locator('.rm-operation-column.now').locator('.rm-operation-card').filter({has:page.getByRole('link',{name,exact:true})}).getByRole('link',{name:'Préparation du chantier',exact:true}).waitFor();
+  await page.reload();
+  await section.locator('.rm-operation-column.now').locator('.rm-operation-card').filter({has:page.getByRole('link',{name,exact:true})}).getByRole('link',{name:'Préparation du chantier',exact:true}).waitFor();
+  await page.locator('#rm-language-select').selectOption('ar');
+  await page.waitForFunction(()=>document.documentElement.dir==='rtl');
+  await section.getByRole('heading',{name:'الأولويات التشغيلية',exact:true}).waitFor();
+  await page.locator('#rm-language-select').selectOption('fr');
+  await section.getByRole('heading',{name:'Priorités opérationnelles',exact:true}).waitFor();
+ }finally{await page.close();}
+});
