@@ -1,10 +1,13 @@
+import {allRows} from '@/lib/paged';
+import {managerMembership} from '@/lib/workspace';
+import {parisDate} from '@/lib/paris-date';
 import {Tr} from '@/components/Language';
 import {Submit} from '@/components/Submit';
 import ManagerNav from '@/components/ManagerNav';
 import Link from 'next/link';
 import {redirect} from 'next/navigation';
 import {createClient} from '@/lib/supabase/server';
-async function session(){const db=await createClient();const {data:{user}}=await db.auth.getUser();if(!user)redirect('/connexion');const {data,error}=await db.from('memberships').select('workspace_id').eq('user_id',user.id).eq('role','manager').eq('active',true).limit(1).maybeSingle();if(error||!data)redirect('/interventions');return {db,w:data.workspace_id};}
+async function session(){const db=await createClient();const {data:{user}}=await db.auth.getUser();if(!user)redirect('/connexion');const {data,error}=await managerMembership(db,user.id);if(error||!data)redirect('/interventions');return {db,w:data.workspace_id};}
 async function save(f:FormData){
  'use server';
  const {db,w}=await session(),g=(k:string)=>String(f.get(k)||'').trim();
@@ -35,10 +38,10 @@ const fmt=(s:string)=>s?s.split('-').reverse().join('/'):'—';
 export default async function Gestion({searchParams}:{searchParams:Promise<{project?:string;tab?:string;edit?:string;action?:string;reception?:string;erreur?:string}>}){
  const {db,w}=await session(),q=await searchParams;
  const tab=q.tab==='reception'?'reception':'finance';
- const p=await db.from('projects').select('id,name,status').eq('workspace_id',w).order('name');
+ const p=await allRows(db.from('projects').select('id,name,status').eq('workspace_id',w).order('name').order('id'));
  if(p.error)return <p role="alert">{p.error.message}</p>;
  const projects=p.data??[],project=projects.find(x=>x.id===q.project)||projects[0],pid=project?.id||'';
- const [f,r,v,t,d]=await Promise.all([db.from('project_finance').select('*').eq('workspace_id',w).eq('project_id',pid||'00000000-0000-0000-0000-000000000000').order('entry_date',{ascending:false}),db.from('project_receptions').select('*').eq('workspace_id',w).eq('project_id',pid||'00000000-0000-0000-0000-000000000000').order('visit_date',{ascending:false}),db.from('reception_reservations').select('*').eq('workspace_id',w).eq('project_id',pid||'00000000-0000-0000-0000-000000000000'),db.from('tasks').select('id,status,validated_at').eq('workspace_id',w).eq('project_id',pid||'00000000-0000-0000-0000-000000000000'),db.from('detailed_quotes').select('id,reference,title,status,total_ttc').eq('workspace_id',w).eq('project_id',pid||'00000000-0000-0000-0000-000000000000')]);
+ const [f,r,v,t,d]=await Promise.all([allRows(db.from('project_finance').select('*').eq('workspace_id',w).eq('project_id',pid||'00000000-0000-0000-0000-000000000000').order('entry_date',{ascending:false}).order('id')),allRows(db.from('project_receptions').select('*').eq('workspace_id',w).eq('project_id',pid||'00000000-0000-0000-0000-000000000000').order('visit_date',{ascending:false}).order('id')),allRows(db.from('reception_reservations').select('*').eq('workspace_id',w).eq('project_id',pid||'00000000-0000-0000-0000-000000000000').order('id')),allRows(db.from('tasks').select('id,status,validated_at').eq('workspace_id',w).eq('project_id',pid||'00000000-0000-0000-0000-000000000000').order('id')),allRows(db.from('detailed_quotes').select('id,reference,title,status,total_ttc').eq('workspace_id',w).eq('project_id',pid||'00000000-0000-0000-0000-000000000000').order('id'))]);
  if(f.error||r.error||v.error||t.error||d.error)return <p role="alert">Impossible de charger la gestion du chantier.</p>;
  const finances=f.data??[],receptions=r.data??[],reservations=v.data??[],tasks=t.data??[];
  const sum=(kind:string,paid=false)=>finances.filter(x=>x.kind===kind&&(paid?x.status==='paid':x.status==='confirmed'||x.status==='paid')).reduce((n,x)=>n+Number(x.amount),0);
@@ -48,7 +51,7 @@ export default async function Gestion({searchParams}:{searchParams:Promise<{proj
  const editReception=q.action==='reception'?receptions.find(x=>x.id===q.edit):undefined;
  const editReserve=q.action==='reservation'?reservations.find(x=>x.id===q.edit):undefined;
  const parent=receptions.find(x=>x.id===(editReserve?.reception_id||q.reception));
- const today=new Date().toISOString().slice(0,10);
+ const today=parisDate();
  const hidden=<><input type="hidden" name="project" value={pid}/><input type="hidden" name="tab" value={tab}/><input type="hidden" name="action" value={q.action||''}/><input type="hidden" name="id" value={editFinance?.id||editReception?.id||editReserve?.id||''}/><input type="hidden" name="version" value={editFinance?.version||editReception?.version||editReserve?.version||0}/></>;
  return <div className="rm-workspace"><ManagerNav active={tab}/><div className="rm-content"><header className="rm-heading"><div><p className="rm-eyebrow"><Tr text={"GESTION DE CHANTIER"}/></p><h1><Tr text={tab==='finance'?'Gestion financière':'Réception des travaux'}/></h1><p>Suivi interne du chantier, réservé aux Managers.</p></div>{project&&<Link className="rm-primary" href={link({edit:'new',action:tab})}><Tr text={tab==='finance'?'+ Nouvelle écriture':'+ Nouvelle réception'}/></Link>}</header>
  <section className="rm-panel"><form method="get" className="grid"><input type="hidden" name="tab" value={tab}/><label><Tr text={"Chantier"}/><select name="project" defaultValue={pid}>{projects.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label><button><Tr text={"Afficher"}/></button></form><nav className="tabs"><Link href={link({tab:'finance'})}><Tr text={"Finances"}/></Link> · <Link href={link({tab:'reception'})}><Tr text={"Réception"}/></Link></nav></section>

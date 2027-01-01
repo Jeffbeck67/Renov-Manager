@@ -1,3 +1,4 @@
+import {allRows,inBatches} from '@/lib/paged';
 import {Tr,CatalogText} from '@/components/Language';
 import Link from 'next/link';
 import {redirect} from 'next/navigation';
@@ -29,17 +30,17 @@ export default async function Interventions({searchParams}:{searchParams:Promise
  const db=await createClient();const {data:{user}}=await db.auth.getUser();if(!user)redirect('/connexion');
  const q=await searchParams;
  await db.rpc('accept_artisan_invites');
- const [a,m]=await Promise.all([db.from('artisans').select('id,workspace_id,name').eq('user_id',user.id).eq('active',true),db.from('memberships').select('workspace_id,role').eq('user_id',user.id).eq('active',true)]);
+ const [a,m]=await Promise.all([allRows(db.from('artisans').select('id,workspace_id,name').eq('user_id',user.id).eq('active',true).order('id')),allRows(db.from('memberships').select('workspace_id,role').eq('user_id',user.id).eq('active',true).order('workspace_id').order('user_id'))]);
  if(a.error||m.error)return <p role="alert"><Tr text={"Impossible de charger votre espace."}/></p>;
  const members=m.data??[], assignments=(a.data??[]).filter(x=>members.some(y=>y.workspace_id===x.workspace_id));
  const manager=members.some(x=>x.role==='manager');
  if(!assignments.length)return <section className="rm-panel" style={{margin:20}}><h1><Tr text={"Espace artisan"}/></h1><p><Tr text={"Votre compte n’est pas encore associé à un artisan actif."}/></p><nav className="rm-heading-actions" aria-label="Tâches indépendantes"><Link href="/a-faire"><Tr text={"Mes tâches →"}/></Link><Link href="/a-faire?nouvelle=1#todo-title" className="rm-primary"><Tr text={"Nouvelle tâche"}/></Link></nav>{manager&&<Link href="/"><Tr text={"Retour Manager"}/></Link>}</section>;
  const ids=assignments.map(x=>x.id);
- const result=await db.from('tasks').select('*').in('artisan_id',ids).order('start_date',{ascending:true,nullsFirst:false});
+ const result=await allRows(db.from('tasks').select('*').in('artisan_id',ids).order('start_date',{ascending:true,nullsFirst:false}).order('id'));
  if(result.error)return <p role="alert">{result.error.message}</p>;
  const tasks=result.data??[];
  const projectIds=[...new Set(tasks.map(t=>t.project_id))];
- const [p,r,mat,quality,req]=await Promise.all([projectIds.length?db.from('projects').select('id,name,address,status').in('id',projectIds):Promise.resolve({data:[],error:null}),tasks.length?db.from('task_reports').select('*').in('task_id',tasks.map(t=>t.id)).order('created_at',{ascending:false}):Promise.resolve({data:[],error:null}),projectIds.length?db.from('materials').select('id,project_id,task_id,name,quantity,unit,received_quantity,status,needed_on').in('project_id',projectIds):Promise.resolve({data:[],error:null}),tasks.length?db.from('task_quality_checks').select('task_id,check_index').in('task_id',tasks.map(t=>t.id)):Promise.resolve({data:[],error:null}),tasks.length?db.from('material_requests').select('*').in('task_id',tasks.map(t=>t.id)).order('created_at',{ascending:false}):Promise.resolve({data:[],error:null})]);
+ const [p,r,mat,quality,req]=await Promise.all([projectIds.length?inBatches(projectIds,part=>allRows(db.from('projects').select('id,name,address,status').in('id',part).order('id'))):Promise.resolve({data:[],error:null}),tasks.length?inBatches(tasks.map(t=>t.id),part=>allRows(db.from('task_reports').select('*').in('task_id',part).order('created_at',{ascending:false}).order('id'))):Promise.resolve({data:[],error:null}),projectIds.length?inBatches(projectIds,part=>allRows(db.from('materials').select('id,project_id,task_id,name,quantity,unit,received_quantity,status,needed_on').in('project_id',part).order('id'))):Promise.resolve({data:[],error:null}),tasks.length?inBatches(tasks.map(t=>t.id),part=>allRows(db.from('task_quality_checks').select('task_id,check_index').in('task_id',part).order('task_id').order('check_index'))):Promise.resolve({data:[],error:null}),tasks.length?inBatches(tasks.map(t=>t.id),part=>allRows(db.from('material_requests').select('*').in('task_id',part).order('created_at',{ascending:false}).order('id'))):Promise.resolve({data:[],error:null})]);
  if(p.error||r.error||mat.error||quality.error||req.error)return <p role="alert"><Tr text={"Impossible de charger les interventions."}/></p>;
  const projects=p.data??[],reports=r.data??[],materials=mat.data??[],checks=quality.data??[],requests=req.data??[];
  const live=tasks.filter(t=>projects.some(x=>x.id===t.project_id&&x.status!=='archived'&&x.status!=='closed'));

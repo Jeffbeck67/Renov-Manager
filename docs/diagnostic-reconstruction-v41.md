@@ -19,7 +19,7 @@ L'historique contient les migrations d'invitation et de projet de décembre
 ainsi que les migrations récentes suivies dans Git, mais pas le socle complet.
 Aucune ligne métier ni secret ne sont requis pour obtenir ce constat.
 
-**Préversion et production ne sont pas isolées :** la configuration Vercel
+**Constat historique avant la séparation des environnements en V4.2** — voir le [guide actuel](version-4.2.md). À la date du diagnostic, la configuration Vercel
 vérifiée pour `develop` indique le même projet Supabase que pour la production,
 sans surcharge propre à la branche. La capture du catalogue a été faite en
 lecture seule. Ne pas essayer les parcours modifiant des données sur cette
@@ -96,3 +96,21 @@ pour ne pas qu'un déploiement l'applique à une base existante.
    superposer les anciennes migrations déjà incorporées. Toute transition
    de l'historique de migrations des bases existantes doit être traitée
    séparément et vérifiée avant sa mise en place.
+
+## Complément local du 1er janvier 2027
+
+Pour une **base neuve isolée**, après le socle V4.1, charger dans l’ordre
+
+1. `supabase/baselines/v41.translation.sql` pour le quota de traduction déjà en ligne.
+2. `supabase/migrations/20261231172244_voice_plan_idempotent.sql` pour les créations confirmées.
+3. `supabase/migrations/20270101160213_material_checklists.sql` pour les six listes des managers.
+
+Le test de reconstruction effectue ces étapes en mémoire. Avant les checklists, on
+retrouve 24 tables publiques et 3 privées, 70 politiques publiques et Storage, et
+63 routines applicatives. Ces totaux ne prouvent pas l’identité intégrale des schémas.
+
+Sur un schéma existant où les deux premières étapes figurent déjà au catalogue,
+seule la troisième est nouvelle. Vérifier les prérequis sur une copie isolée et
+appliquer uniquement la migration manquante après validation. Aucune donnée
+d’inventaire n’est préremplie. Pour revenir en arrière, rétablir la version
+précédente de l’interface compatible avec V4.1 et conserver la table et ses lignes.

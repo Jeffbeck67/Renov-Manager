@@ -1,9 +1,9 @@
 name: Vérifications Renov Manager
 on:
   push:
-    branches: [develop]
+    branches: [develop, main, "release/**"]
   pull_request:
-    branches: [develop]
+    branches: [develop, main, "release/**"]
 permissions:
   contents: read
 jobs:

@@ -1,3 +1,5 @@
+import {allRows} from '@/lib/paged';
+import {managerMembership} from '@/lib/workspace';
 import {Tr} from '@/components/Language';
 import Link from 'next/link';
 import {redirect} from 'next/navigation';
@@ -8,9 +10,9 @@ const state:Record<string,string>={needed:'À commander',ordered:'Commandé',rec
 const cell={padding:'8px 6px',borderBottom:'1px solid #d5dbe2',verticalAlign:'top' as const};
 export default async function Documents({searchParams}:{searchParams:Promise<{type?:string;project?:string;reception?:string;status?:string}>}){
  const db=await createClient();const {data:{user}}=await db.auth.getUser();if(!user)redirect('/connexion');
- const {data:membership,error:me}=await db.from('memberships').select('workspace_id').eq('user_id',user.id).eq('role','manager').eq('active',true).limit(1).maybeSingle();if(me||!membership)redirect('/interventions');
+ const {data:membership,error:me}=await managerMembership(db,user.id);if(me||!membership)redirect('/interventions');
  const w=membership.workspace_id,q=await searchParams,pv=q.type==='reception';
- const [p,ws]=await Promise.all([db.from('projects').select('id,name,address,client_id').eq('workspace_id',w).order('name'),db.from('workspaces').select('name,address,registration,email,phone').eq('id',w).maybeSingle()]);
+ const [p,ws]=await Promise.all([allRows(db.from('projects').select('id,name,address,client_id').eq('workspace_id',w).order('name').order('id')),db.from('workspaces').select('name,address,registration,email,phone').eq('id',w).maybeSingle()]);
  if(p.error||ws.error)return <p role="alert"><Tr text={"Impossible de charger les chantiers."}/></p>;
  const projects=p.data??[];
  const reception=pv&&q.reception?await db.from('project_receptions').select('*').eq('workspace_id',w).eq('id',q.reception).maybeSingle():null;
@@ -19,9 +21,9 @@ export default async function Documents({searchParams}:{searchParams:Promise<{ty
  if((pv||q.project)&&!project)return <section className="rm-panel"><h1><Tr text={"Chantier inaccessible"}/></h1><Link href="/"><Tr text={"Retour"}/></Link></section>;
  const back=pv?'/gestion?tab=reception&project='+project?.id:'/materiel'+(project?'?project='+project.id:'');
  const [materials,tasks,reservations,client]=await Promise.all([
- pv?Promise.resolve({data:[],error:null}):db.from('materials').select('id,project_id,task_id,name,quantity,unit,supplier,reference,needed_on,expected_on,received_quantity,status,notes').eq('workspace_id',w).order('supplier').order('name'),
- db.from('tasks').select('id,project_id,title,status,validated_at').eq('workspace_id',w),
- rec?db.from('reception_reservations').select('*').eq('workspace_id',w).eq('reception_id',rec.id).order('due_date'):Promise.resolve({data:[],error:null}),
+ pv?Promise.resolve({data:[],error:null}):allRows(db.from('materials').select('id,project_id,task_id,name,quantity,unit,supplier,reference,needed_on,expected_on,received_quantity,status,notes').eq('workspace_id',w).order('supplier').order('name').order('id')),
+ allRows(db.from('tasks').select('id,project_id,title,status,validated_at').eq('workspace_id',w).order('id')),
+ rec?allRows(db.from('reception_reservations').select('*').eq('workspace_id',w).eq('reception_id',rec.id).order('due_date').order('id')):Promise.resolve({data:[],error:null}),
  project?.client_id?db.from('clients').select('name,address').eq('workspace_id',w).eq('id',project.client_id).maybeSingle():Promise.resolve({data:null,error:null})
  ]);
  if(materials.error||tasks.error||reservations.error||client.error)return <p role="alert"><Tr text={"Impossible de charger le document."}/></p>;

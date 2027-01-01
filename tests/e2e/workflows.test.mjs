@@ -251,3 +251,207 @@ test('tableau de bord : horizons sans date, priorité persistante et interface a
   await section.getByRole('heading',{name:'Priorités opérationnelles',exact:true}).waitFor();
  }finally{await page.close();}
 });
+
+test('checklists matériel sur mobile, contrôle, modification, persistance et séparation des lieux', async () => {
+  const page=await context.newPage();
+  try {
+    await page.goto('/?view=dashboard#checklists-materiel');
+    const panel=page.locator('#checklists-materiel');
+    const button=(name)=>panel.getByRole('button',{name,exact:true});
+    const item=panel.getByLabel('Article',{exact:true});
+    const field=panel.getByLabel('Quantité facultative');
+    await item.waitFor();
+    for (const title of ['Camion','Garage 1','Garage 2','Garage 3','Stockage rue de Hapsheim','Protection des sols et du chantier']) {
+      await button(title).waitFor();
+    }
+    assert.ok(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    if(process.env.RENOV_CAPTURE==='yes') {
+      await panel.screenshot({path:'../controles/checklists-mobile.png'});
+      await page.setViewportSize({width:1366,height:940});
+      await panel.screenshot({path:'../controles/checklists-bureau.png'});
+      await page.setViewportSize({width:390,height:844});
+    }
+    await button('Camion').click();
+    await item.fill(tag);
+    await field.fill('2 rouleaux');
+    await button('Ajouter').click();
+    const row=panel.getByRole('listitem').filter({hasText:tag});
+    await row.getByRole('checkbox').click();
+    await panel.getByText(/1 \/ 1 vérifiés/).waitFor();
+    await button('Garage 1').click();
+    await item.waitFor();
+    assert.equal(await row.count(),0);
+    await page.goto('/materiel');
+    await button('Camion').click();
+    await row.waitFor();
+    assert.ok(await row.getByRole('checkbox').isChecked());
+    await row.getByRole('button',{name:'Modifier'}).click();
+    await field.fill('3 rouleaux');
+    await button('Enregistrer').click();
+    await row.getByText('3 rouleaux').waitFor();
+    assert.equal(await row.getByRole('checkbox').isChecked(),false);
+    page.once('dialog',d=>d.accept());
+    await row.getByRole('button',{name:'Supprimer'}).click();
+    await row.waitFor({state:'detached'});
+    await page.locator('#rm-language-select').selectOption('ar');
+    await panel.getByText('قوائم فحص المعدات',{exact:true}).waitFor();
+    await button('المرآب 3').click();
+    await panel.getByLabel('العنصر',{exact:true}).waitFor();
+    assert.ok(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    await page.locator('#rm-language-select').selectOption('fr');
+    await page.waitForFunction(()=>document.documentElement.lang==='fr');
+  } finally {await page.close();}
+});
+
+test('assistant manuel, confirmation obligatoire et remise à zéro', {skip:email!=='manager@example.test'||password!=='fixture-only'},async()=>{
+  await context.clearCookies({name:'rm_locale'});
+  const page=await context.newPage();
+  try {
+    await page.goto('/assistant');
+    await page.getByLabel('Que voulez-vous faire ?').selectOption('independent');
+    await page.getByRole('button',{name:'Ajouter au brouillon'}).click();
+    await page.getByLabel('Intitulé',{exact:true}).fill('Essai manuel');
+    const apply=page.getByRole('button',{name:'Confirmer la création'});
+    assert.ok(await apply.isDisabled());
+    const confirm=page.getByRole('checkbox',{name:/J’ai vérifié/});
+    await confirm.check();
+    await page.getByLabel('Intitulé',{exact:true}).fill('Essai manuel corrigé');
+    assert.ok(await apply.isDisabled());
+    await confirm.check();
+    await apply.click();
+    await page.getByText(/1 tâche\(s\) enregistrée/).waitFor();
+    assert.ok(await apply.isDisabled());
+  } finally {await page.close();}
+});
+
+const onlyFixture={skip:email!=='manager@example.test'||password!=='fixture-only'||process.env.RENOV_E2E_TEST_SIMPLE!=='yes'};
+const workspace='e882516c-0f39-4ed1-b83b-6719c47d45a4';
+test('assistant local, reprise après perte de réponse et clé de demande stable',onlyFixture,async()=>{
+ const page=await context.newPage();
+ const requests=[];
+ try{
+  await page.route('**/api/renov-ai',route=>{
+   const body=route.request().postDataJSON();
+   if(body.action==='apply'){
+    requests.push(body.request_id);
+    if(requests.length===1)return route.abort();
+   }
+   return route.continue();
+  });
+  await page.goto('/assistant');
+  await page.getByLabel('Description des travaux').fill('Rappel personnel ; acheter des gants');
+  await page.getByRole('button',{name:'Analyser et préparer un brouillon'}).click();
+  await page.getByText(/Brouillon local/).waitFor();
+  const checkbox=page.getByRole('checkbox',{name:/J’ai vérifié/});
+  const submit=page.getByRole('button',{name:'Confirmer la création'});
+  await checkbox.check();await submit.click();
+  await page.getByText(/Enregistrement incertain/).waitFor();
+  await page.reload();
+  await page.getByText(/Enregistrement incertain/).waitFor();
+  assert.ok(await submit.isDisabled());
+  await checkbox.check();await submit.click();
+  await page.getByText(/tâche\(s\) enregistrée/).waitFor();
+  assert.equal(requests.length,2);assert.equal(requests[0],requests[1]);
+ }finally{await page.close();}
+});
+
+test('questions vocales, arrêt et refus des requêtes hors espace',onlyFixture,async()=>{
+ const page=await context.newPage();
+ try{
+  await page.addInitScript(()=>{
+   window.SpeechRecognition=class {
+    start(){
+     const transcript=window.spoken?'stop':'Priorités';
+     setTimeout(()=>{this.onresult?.({results:[[{transcript}]]});this.onend?.();},60);
+    }
+    abort(){}
+   };
+   Object.defineProperty(window,'speechSynthesis',{value:{cancel(){},speak(u){window.spoken=u.text;setTimeout(()=>u.onend?.(),60);}}});
+  });
+  await page.goto('/assistant');
+  await page.getByRole('button',{name:'Consulter',exact:true}).click();
+  await page.getByRole('button',{name:'Conversation vocale'}).click();
+  await page.getByText('Tâches ouvertes par priorité').waitFor();
+  await page.getByRole('button',{name:'Conversation vocale'}).waitFor();
+  assert.match(await page.evaluate(()=>window.spoken),/priorité/);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+  if(process.env.RENOV_CAPTURE==='yes')await page.screenshot({path:'../controles/assistant-mobile.png',fullPage:true});
+  const api=data=>context.request.post('/api/assistant',{data});
+  assert.equal((await api({action:'ask',query:'Camion',workspace:randomUUID()})).status(),403);
+  assert.equal((await api({action:'report',workspace,project:randomUUID(),query:'test',confirmed:true})).status(),409);
+  assert.equal((await api({action:'report',workspace,project:'c0d3bfe5-cf90-4134-a2d9-efc308fcaeec',query:'test',confirmed:false})).ok(),false);
+ }finally{await page.close();}
+});
+
+test('compte rendu confirmé, devis, PV, recherche PDF locale avec page',onlyFixture,async()=>{
+ const page=await context.newPage();
+ const button=name=>page.getByRole('button',{name,exact:true});
+ try{
+  await page.goto('/assistant');
+  await button('Compte rendu').click();
+  await page.getByLabel('Chantier à consulter').selectOption({label:'Chantier de test mobile'});
+  await page.getByLabel('Tâche du chantier').selectOption({label:'Poser les joints'});
+  await page.getByLabel('Note de chantier').fill('Joint hydrofuge terminé');
+  assert.ok(await button('Enregistrer le compte rendu').isDisabled());
+  await page.getByLabel(/J’ai relu/).check();
+  await button('Enregistrer le compte rendu').click();
+  await page.getByText('Compte rendu enregistré.').waitFor();
+  await button('Documents').click();
+  for(const [q,match] of [['hydrofuge',/Joint hydrofuge/],['poignee',/Poignée à remplacer/],['fenetre',/Fenêtre oscillo/]]){
+   await page.getByLabel('Mots à rechercher').fill(q);
+   await button('Rechercher').click();await page.locator('article').filter({hasText:match}).first().waitFor();
+  }
+  const {PDFDocument}=await import('pdf-lib');
+  const pdf=await PDFDocument.create();
+  pdf.addPage().drawText('Introduction');pdf.addPage().drawText('Renfort du linteau');
+  let sent=0;page.on('request',r=>{if(r.method()==='POST')sent++;});
+  await page.locator('input[type=file]').setInputFiles({name:'exemple.pdf',mimeType:'application/pdf',buffer:Buffer.from(await pdf.save())});
+  await button('Fermer le PDF local').waitFor();
+  await page.getByLabel('Mots à rechercher').fill('linteau');
+  await button('Rechercher').click();
+  await page.getByText('exemple.pdf · p. 2').waitFor();
+  assert.equal(sent,0);
+ }finally{await page.close();}
+});
+
+test('choix d’espace, requête périmée et accès directs par rôle',onlyFixture,async()=>{
+ const page=await context.newPage();
+ const worker=await browser.newContext({baseURL:url.origin});
+ worker.setDefaultTimeout(7500);
+ try{
+  for(const [path,heading] of [['/entreprise','Paramètres entreprise'],['/profil','Mon profil'],['/notifications','Notifications']]){
+   await page.goto(path);
+   await page.getByRole('heading',{name:heading,exact:true}).waitFor();
+  }
+  await page.goto('/assistant');
+  await page.getByLabel('Espace / مساحة العمل').selectOption({label:'Annexe fictive'});
+  await page.getByRole('button',{name:'Changer d’espace'}).click();
+  await page.waitForURL(u=>u.pathname==='/');
+  assert.equal((await context.cookies()).find(c=>c.name.startsWith('renov_workspace_'))?.value,'fa971876-b48a-4260-bdcc-34a02d75c211');
+  const ask=id=>page.evaluate(async workspace=>{
+   const result=await fetch('/api/assistant',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({action:'ask',query:'priorités',workspace})});
+   return {status:result.status,body:await result.json()};
+  },id);
+  assert.equal((await ask(workspace)).status,403);
+  assert.equal((await ask('fa971876-b48a-4260-bdcc-34a02d75c211')).body.total,0);
+  const artisan=await worker.newPage();
+  await artisan.goto('/connexion');
+  await artisan.getByLabel('E-mail',{exact:true}).fill('artisan@example.test');
+  await artisan.getByLabel('Mot de passe',{exact:true}).fill(password);
+  await artisan.getByRole('button',{name:'Se connecter'}).click();
+  await artisan.waitForURL(u=>u.pathname==='/interventions');
+  for(const path of ['/assistant','/entreprise']){
+   await artisan.goto(path);await artisan.waitForURL(u=>u.pathname==='/interventions');
+  }
+  for(const path of ['/profil','/notifications']){
+   await artisan.goto(path);assert.equal(new URL(artisan.url()).pathname,path);
+  }
+  for(const path of ['/api/assistant','/api/renov-ai']){
+   const result=await worker.request.post(path,{data:{action:'ask',query:'Camion',workspace}});
+   assert.equal(result.status(),403);
+  }
+ }finally{
+  await context.clearCookies({name:/^renov_workspace_/});await page.close();await worker.close();
+ }
+});

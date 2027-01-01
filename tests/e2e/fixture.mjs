@@ -18,12 +18,20 @@ const recordsFor = (actor) => [
     : [{kind:'account',user_id:user.id,target_id:user.id,display_name:'Camille',role:'manager'}])
 ].map(r=>({...r,workspace_id,workspace_name:'Atelier fictif',has_access:true}));
 const record = (data) => ({ id: randomUUID(), workspace_id, ...data });
+const other='fa971876-b48a-4260-bdcc-34a02d75c211';
 const tables = {
-  tasks: [], projects: [], clients: [], artisans: [], task_templates: [], task_template_items: [],
+  profiles:[{id:user.id,full_name:'Camille'},{id:artisanUser.id,full_name:'Samir'}],
+  workspaces:[{id:workspace_id,name:'Atelier fictif'},{id:other,name:'Annexe fictive'}],
+  tasks: [], projects: [], clients: [], artisans: [], task_templates: [], template_materials: [], material_checklist_items: [],
+  detailed_quotes:[record({project_id:simpleProject,reference:'D-42',title:'Menuiserie',issued_on:'2026-11-14',total_ttc:320,lines:[{label:'Fenêtre oscillo-battante'}]})],
+  project_receptions:[record({id:'54066d92-3eed-4452-a14b-565c471a9228',project_id:simpleProject,visit_date:'2026-12-10',notes:'Contrôle des façades'})],
+  reception_reservations:[record({project_id:simpleProject,reception_id:'54066d92-3eed-4452-a14b-565c471a9228',title:'Poignée à remplacer'})],
+  reception_signed_records:[],
   task_quality_checks: [], task_reports: [], task_dependencies: [], materials: [], material_requests: [],
   memberships: [{ workspace_id, user_id: user.id, role: 'manager', active: true }],
 };
 if (process.env.RENOV_E2E_TEST_SIMPLE==='yes') {
+  tables.memberships.push(record({workspace_id:other,user_id:user.id,role:'manager',active:true}));
   tables.artisans.push(record({id:artisanId,user_id:artisanUser.id,name:'Samir',active:true}));
   tables.memberships.push(record({user_id:artisanUser.id,role:'artisan',active:true}));
   tables.projects.push(record({id:simpleProject,name:'Chantier de test mobile',status:'in_progress'}));
@@ -62,6 +70,9 @@ async function handler(req, res) {
     return actor ? send(actor) : send({ message: 'Fixture session missing' }, 401);
   }
   if (request.pathname === '/rest/v1/rpc/independent_task_team') return send(recordsFor(actor));
+  if (request.pathname === '/rest/v1/rpc/apply_voice_plan' && actor===user && body.p_workspace===workspace_id) {
+    return send({mode:body.p_plan.mode,project:null,count:body.p_plan.rows.length});
+  }
   if (request.pathname === '/rest/v1/rpc/save_independent_team_task' && actor) {
     const row=record({title:body.p_title,user_id:actor.id,assignee_id:body.p_target,starts_at:body.p_start,ends_at:body.p_end,is_done:false});
     tables.personal_todos.push(row);
@@ -98,10 +109,32 @@ async function handler(req, res) {
   const hit = request.pathname.match(/^\/rest\/v1\/([a-z_]+)$/u);
   const table = hit && tables[hit[1]];
   if (table) {
+    if(hit[1]==='material_checklist_items') {
+      if(actor!==user) return send({message:'Accès refusé'},403);
+      if(req.method==='POST') {
+        const item=record({...body,checked:false,version:1});
+        table.push(item);
+        return send(item,201);
+      }
+      const found=table.filter(x=>matches(x,request.searchParams));
+      if(req.method==='GET') {
+        const start=Number(request.searchParams.get('offset')??0);
+        return send(found.slice(start,start+Number(request.searchParams.get('limit')??200)));
+      }
+      const item=found[0];
+      if(!item) return send(null);
+      if(req.method==='PATCH') Object.assign(item,body,{version:item.version+1});
+      if(req.method==='DELETE') table.splice(table.indexOf(item),1);
+      return send(item);
+    }
     if (req.method === 'POST' && hit[1] === 'artisans') {
       const row = record({ ...body, user_id: null, active: true });
       table.push(row);
       return send(req.headers.accept === endpointObject ? row : [row], 201);
+    }
+    if(req.method==='POST'&&hit[1]==='task_reports'&&actor===user){
+      table.push(record({...body,created_at:new Date().toISOString()}));
+      return send(null,201);
     }
     if (req.method === 'POST' && hit[1] === 'tasks') {
       table.push(record({ ...body, status: 'todo', version: 1 }));
@@ -111,7 +144,7 @@ async function handler(req, res) {
       if(hit[1]==='personal_todos' && (!actor || (row.user_id!==actor.id&&row.assignee_id!==actor.id))) return false;
       if(hit[1]==='tasks' && actor?.id===artisanUser.id && row.artisan_id!==artisanId) return false;
       return matches(row, request.searchParams);
-    }).slice(0, Number(request.searchParams.get('limit') ?? table.length));
+    }).slice(Number(request.searchParams.get('offset')??0)).slice(0, Number(request.searchParams.get('limit') ?? table.length));
     if (req.method === 'PATCH' && hit[1] === 'tasks') {
       if ('validated_by' in body || 'version' in body) return send({ message: 'Colonne écrite par le serveur uniquement' }, 403);
       if (body.status) await new Promise(resolve => setTimeout(resolve, 500));

@@ -16,7 +16,8 @@ type Recognition = {
 type SpeechWindow = Window & { SpeechRecognition?: new () => Recognition; webkitSpeechRecognition?: new () => Recognition };
 const constructor = () => (window as SpeechWindow).SpeechRecognition ?? (window as SpeechWindow).webkitSpeechRecognition;
 
-export default function Dictation({ onText, onListeningChange, disabled }: {
+export default function Dictation({ onText, onListeningChange, disabled, continuous=false }: {
+  continuous?:boolean;
   onText: (text: string) => void; onListeningChange: (value: boolean) => void; disabled: boolean;
 }) {
   const locale=useLocale();
@@ -42,11 +43,11 @@ export default function Dictation({ onText, onListeningChange, disabled }: {
     const current = new Recognition();
     recorder.current = current;
     current.lang = locale==='ar'?'ar-SA':'fr-FR';
-    current.continuous = false;
+    current.continuous = continuous;
     current.interimResults = false;
     let hadText = false;
     let hadError = false;
-    setInfo('Micro actif. Dictez les travaux à réaliser.');
+    setInfo('Micro actif.');
     current.onresult = ({ resultIndex, results }) => {
       for (let i = resultIndex; i < results.length; i++) {
         const transcript = results[i].isFinal ? results[i][0]?.transcript.trim() : '';

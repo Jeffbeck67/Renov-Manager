@@ -15,19 +15,29 @@ const date=(v:unknown)=>{if(typeof v!=='string')return '';try{return taskDates(k
 export function voicePreview(raw:unknown,projects:Named[],artisans:Named[],clients:Named[],templates:Template[],hint?:VoiceMode,projectHint=''){
  const data=asRecord(raw);const mode=hint??(modes.includes(data.mode as VoiceMode)?data.mode as VoiceMode:'existing');
  const warnings=Array.isArray(data.warnings)?data.warnings.map(x=>clipped(x,500)).filter(Boolean).slice(0,20):[];
- const draft=asRecord(data.draft);const project=mode==='existing'?(id(data.project,projects)||id(projectHint,projects)):'';
+ const draft=asRecord(data.draft);
+ const project=mode==='existing'?id(projectHint||data.project,projects):'';
+ if(mode==='existing'&&projectHint&&data.project&&data.project!==projectHint)
+   warnings.push('La proposition de l’IA diffère du chantier choisi. Vérifiez la destination.');
  if(mode==='existing'&&!project)warnings.push('Choisissez le chantier avant de confirmer.');
  const client=id(draft.client_id,clients);const plan:VoicePlan={mode,project,draft:{name:clipped(draft.name,250),address:clipped(draft.address,500),description:clipped(draft.description,2000),client_id:client,new_client_name:client?'':clipped(draft.new_client_name,200)},rows:[]};
  const preset=mode==='new'?projectPresets.find(p=>p.id===data.preset):undefined;
  const candidates=preset?preset.steps.map(s=>({title:s.title,notes:'Phase : '+s.phase+'\n'+s.description})):Array.isArray(data.rows)?data.rows.slice(0,maxRows):[];
+ let datesLost=false, quantityLost=false;
  for(const candidate of candidates){const r=asRecord(candidate),t=mode==='independent'?undefined:templates.find(x=>x.id===r.template_id);
  const title=clipped(r.title,mode==='independent'?200:250)||t?.name||'';if(!title)continue;
  const q=t?num(r.quantity,1000000):null;
+ if(mode!=='independent'&&((r.template_id&&!t)||(r.quantity!=null&&q===null)))quantityLost=true;
  let artisan=id(r.artisan_id,artisans);if(r.artisan_id&&!artisan)warnings.push('Artisan à confirmer : '+title);
  const start=date(r.start_date),end=date(r.end_date);
  const independent=taskPlan(clipped(r.independent_start,16),'end','',clipped(r.independent_end,16));
+ if(mode==='independent' ? !independent : ((r.start_date&&!start)||(r.end_date&&!end)||(start&&end&&end<start)))datesLost=true;
  plan.rows.push({...blankRow,title,notes:mode==='independent'?'':clipped(r.notes,1000),template_id:t?.id??null,version:t?.version??null,quantity:q,generate:!!t&&q!==null&&r.generate===true,artisan_id:artisan,priority:['low','normal','high','urgent'].includes(String(r.priority))?String(r.priority):'normal',start_date:mode==='independent'?'':start,end_date:mode==='independent'||(start&&end&&end<start)?'':end,hours:mode==='independent'?null:num(r.hours,100000),independent_start:mode==='independent'?(independent?.start||''):'',independent_end:mode==='independent'?(independent?.end||''):''});
  }
+ if(datesLost)warnings.push('Certaines dates ou heures sont invalides ou incomplètes. Vérifiez le planning.');
+ if(quantityLost)warnings.push('Modèle ou quantité non reconnu. Vérifiez les tâches et le matériel.');
+ if(!preset&&Array.isArray(data.rows)&&plan.rows.length!==data.rows.length)
+   warnings.push('Des tâches ont été écartées. Vérifiez les intitulés et la limite de 50 tâches.');
  return {plan,warnings};
 }
 export function validVoicePlan(v:unknown):v is VoicePlan {

@@ -1,3 +1,5 @@
+import {allRows,inBatches} from '@/lib/paged';
+import {preferredWorkspace} from '@/lib/workspace';
 import {Tr,CatalogText} from '@/components/Language';
 import Link from 'next/link';
 import {cookies} from 'next/headers';
@@ -63,26 +65,27 @@ export default async function Simple({searchParams}: {
   const q = await searchParams;
   const locale=normalizeLocale((await cookies()).get('rm_locale')?.value);
   await db.rpc('accept_artisan_invites');
-  const memberships = await db.from('memberships').select('workspace_id,role').eq('user_id',user.id).eq('active',true);
+  const memberships = await allRows(db.from('memberships').select('workspace_id,role').eq('user_id',user.id).eq('active',true).order('workspace_id').order('user_id'));
   if (memberships.error) return <p role="alert" className="notice error"><Tr text={"Impossible de charger votre espace. Réessayez."}/></p>;
   const memberRows = memberships.data ?? [];
-  const manager = memberRows.find(m=>m.role==='manager');
+  const chosen=await preferredWorkspace(user.id);
+  const manager = memberRows.find(m=>m.role==='manager'&&(!chosen||chosen===m.workspace_id));
   const projectsView = Boolean(manager && q.section==='chantiers');
   const header = <SimpleHeader manager={Boolean(manager)} title={projectsView?'Chantiers':manager?'À faire':'Mes tâches'}
     caption={projectsView?'Les travaux en plusieurs étapes.':manager?'Ce qui demande votre attention.':'Ce qui vous est assigné.'}
     section={projectsView?'projects':'home'}/>;
   const artisans = manager
-    ? await db.from('artisans').select('id,workspace_id,name').eq('workspace_id',manager.workspace_id)
-    : await db.from('artisans').select('id,workspace_id,name').eq('user_id',user.id).eq('active',true);
+    ? await allRows(db.from('artisans').select('id,workspace_id,name').eq('workspace_id',manager.workspace_id).order('id'))
+    : await allRows(db.from('artisans').select('id,workspace_id,name').eq('user_id',user.id).eq('active',true).order('id'));
   const allowed = (artisans.data ?? []).filter(a=>memberRows.some(m=>m.workspace_id===a.workspace_id));
   const fields = 'id,workspace_id,project_id,artisan_id,title,description,status,start_date,end_date,validated_at,version';
   const [taskResult, projectResult] = manager ? await Promise.all([
-    db.from('tasks').select(fields).eq('workspace_id',manager.workspace_id).order('end_date',{nullsFirst:false}),
-    db.from('projects').select('id,name,address,status').eq('workspace_id',manager.workspace_id).order('name')])
+    allRows(db.from('tasks').select(fields).eq('workspace_id',manager.workspace_id).order('end_date',{nullsFirst:false}).order('id')),
+    allRows(db.from('projects').select('id,name,address,status').eq('workspace_id',manager.workspace_id).order('name').order('id'))])
     : await (async () => {
-      const tasks = allowed.length ? await db.from('tasks').select(fields).in('artisan_id',allowed.map(a=>a.id)).order('end_date',{nullsFirst:false}) : {data:[],error:null};
+      const tasks = allowed.length ? await allRows(db.from('tasks').select(fields).in('artisan_id',allowed.map(a=>a.id)).order('end_date',{nullsFirst:false}).order('id')) : {data:[],error:null};
       const projectIds = [...new Set((tasks.data ?? []).map(t=>t.project_id))];
-      return [tasks,projectIds.length ? await db.from('projects').select('id,name,address,status').in('id',projectIds) : {data:[],error:null}] as const;
+      return [tasks,projectIds.length ? await inBatches(projectIds,part=>allRows(db.from('projects').select('id,name,address,status').in('id',part).order('id'))) : {data:[],error:null}] as const;
     })();
   if (artisans.error || taskResult.error || projectResult.error) return <div className={styles.shell}>{header}
     <p role="alert" className="notice error"><Tr text={"Impossible de charger les tâches et chantiers. Réessayez."}/></p></div>;

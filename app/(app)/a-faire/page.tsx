@@ -1,3 +1,5 @@
+import {allRows} from '@/lib/paged';
+import {managerMembership} from '@/lib/workspace';
 import {Tr} from '@/components/Language';
 import { wantsSimpleMode } from '@/lib/view-mode';
 import SimpleHeader from '../mode-simple/simple-header';
@@ -126,17 +128,17 @@ export default async function PersonalTodos({ searchParams }: {
   const { db, user } = await signedIn();
   const { erreur, nouvelle, enregistre } = await searchParams;
   const [{ data, error }, { data: membership }, directory] = await Promise.all([
-    db.from('personal_todos').select('id,title,is_done,user_id,workspace_id,assignee_id,assignee_artisan_id,starts_at,ends_at')
+    allRows(db.from('personal_todos').select('id,title,is_done,user_id,workspace_id,assignee_id,assignee_artisan_id,starts_at,ends_at')
       .order('is_done', { ascending: true })
       .order('created_at', { ascending: false })
-      .order('id', { ascending: true }),
-    db.from('memberships').select('role').eq('user_id', user.id)
-      .eq('active', true).eq('role', 'manager').limit(1).maybeSingle(),
+      .order('id', { ascending: true })),
+    managerMembership(db,user.id),
     db.rpc('independent_task_team'),
   ]);
-  const isManager = membership?.role === 'manager';
+  const isManager = !!membership;
   const simple = await wantsSimpleMode(user.id);
-  const rows = (data ?? []) as Todo[], teammates = (directory.data ?? []) as Teammate[];
+  const rows = ((data ?? []) as Todo[]).filter(row=>!membership||!row.workspace_id||row.workspace_id===membership.workspace_id);
+  const teammates = ((directory.data ?? []) as Teammate[]).filter(person=>!membership||person.workspace_id===membership.workspace_id);
   const errorMessage = erreur && Object.hasOwn(messages, erreur) ? messages[erreur as keyof typeof messages] : null;
   const unavailable = ['PGRST205', '42P01', '42703'].includes(error?.code ?? '');
 

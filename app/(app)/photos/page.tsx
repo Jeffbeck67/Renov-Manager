@@ -1,3 +1,5 @@
+import {managerMembership} from '@/lib/workspace';
+import {allRows,collectPages,inBatches} from '@/lib/paged';
 import {Tr} from '@/components/Language';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
@@ -12,9 +14,11 @@ export default async function Photos({ searchParams }: { searchParams: Promise<{
   const q = await searchParams;
 
   if (!q.task) {
-    const projects = await db.from('projects').select('id,name').order('name');
+    const {data:manager,error:problem}=await managerMembership(db,user.id);
+    if(problem) return <p role="alert"><Tr text="Galerie indisponible."/></p>;
+    const projects = await allRows(db.from('projects').select('id,name').match(manager?{workspace_id:manager.workspace_id}:{}).order('name').order('id'));
     const selected = projects.data?.find(project => project.id === q.project);
-    const tasks = selected ? await db.from('tasks').select('id,title').eq('project_id', selected.id).order('title') : null;
+    const tasks = selected ? await allRows(db.from('tasks').select('id,title').eq('project_id', selected.id).order('title').order('id')) : null;
     return <section className="rm-panel stack" style={{ maxWidth: 900, margin: '20px auto' }}>
       <h1><Tr text={"Photos de chantier"}/></h1><Link href="/"><Tr text={"Retour"}/></Link>
       {projects.error || tasks?.error ? <p role="alert"><Tr text={"Galerie indisponible."}/></p> : <>
@@ -41,22 +45,25 @@ export default async function Photos({ searchParams }: { searchParams: Promise<{
   const prefix = task.workspace_id + '/' + task.id;
   const bucket = db.storage.from(TASK_PHOTO_BUCKET);
   const [folders, project] = await Promise.all([
-    bucket.list(prefix, { limit: 100 }),
+    collectPages((offset,limit)=>bucket.list(prefix,{offset,limit,sortBy:{column:'name',order:'asc'}})),
     db.from('projects').select('status').eq('id', task.project_id).maybeSingle(),
   ]);
   if (folders.error) return <section className="rm-panel"><p role="alert"><Tr text={"Impossible de charger cette galerie."}/></p><Link href="/"><Tr text={"Retour"}/></Link></section>;
 
   const groups = await Promise.all((folders.data ?? []).filter(folder => !folder.id).map(async folder => {
     const directory = prefix + '/' + folder.name;
-    const listed = await bucket.list(directory, { limit: 100, sortBy: { column: 'created_at', order: 'desc' } });
+    const listed = await collectPages((offset,limit)=>bucket.list(directory,{offset,limit,sortBy:{column:'name',order:'asc'}}));
     return { error: listed.error, items: (listed.data ?? []).filter(photo => photo.id).map(photo => ({
       path: directory + '/' + photo.name, authorId: folder.name, createdAt: photo.created_at,
     })) };
   }));
-  const items = groups.flatMap(group => group.items)
+  const legacy = (folders.data??[]).filter(row=>row.id).map(row=>({
+    path:prefix+'/'+row.name,authorId:'',createdAt:row.created_at
+  }));
+  const items = [...legacy,...groups.flatMap(group => group.items)]
     .sort((a, b) => (b.createdAt ?? '').localeCompare(a.createdAt ?? ''));
   const [urls, teammates] = await Promise.all([
-    items.length ? bucket.createSignedUrls(items.map(photo => photo.path), 300) : Promise.resolve({ data: [], error: null }),
+    inBatches(items.map(photo=>photo.path),async part=>bucket.createSignedUrls(part,300)),
     items.some(photo => photo.authorId !== user.id) ? db.rpc('independent_task_teammates') : Promise.resolve({ data: [], error: null }),
   ]);
   const signedByPath = new Map((urls.data ?? []).map(item => [item.path, item.signedUrl]));

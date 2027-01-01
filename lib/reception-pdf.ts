@@ -1,8 +1,14 @@
+import { readFile } from 'node:fs/promises';
+import fontkit from '@pdf-lib/fontkit';
 import { PDFDocument, StandardFonts, rgb, type PDFPage } from 'pdf-lib';
 import { printReceiptDate, receptionOutcomes, type SignedReceipt, type Strokes } from './reception.ts';
 
 export async function makeSignedReceptionPdf(signed: SignedReceipt) {
  const pdf=await PDFDocument.create(), font=await pdf.embedFont(StandardFonts.Helvetica), bold=await pdf.embedFont(StandardFonts.HelveticaBold);
+ const arabic=/\p{Script=Arabic}/u;
+ const hasArabic=arabic.test(JSON.stringify(signed));
+ pdf.registerFontkit(fontkit);
+ const arabicFont=hasArabic?await pdf.embedFont(await readFile(process.cwd()+'/node_modules/@expo-google-fonts/noto-sans-arabic/400Regular/NotoSansArabic_400Regular.ttf'),{subset:true,customName:'NotoSansArabic'}):null;
  const date=new Date(signed.signed_at);
  pdf.setCreationDate(date); pdf.setModificationDate(date);
  pdf.setTitle('Procès-verbal de réception signé'); pdf.setCreator('Renov Manager');
@@ -12,21 +18,58 @@ export async function makeSignedReceptionPdf(signed: SignedReceipt) {
  function ensure(n:number) { if(y-n<margin)newPage(); }
  function output(value:string,size=11,heavy=false) {
   const f=heavy?bold:font;
-  // Standard PDF fonts cover French. Unsupported pictograms are replaced
-  // rather than blocking export of the signed record.
-  const allowed=Array.from(value.normalize('NFC')).map(ch=>{
-   if(ch==='\n')return ch;
-   try{f.encodeText(ch);return ch;}catch{return '?';}
-  }).join('');
-  for(const para of allowed.split(/\r?\n/)){
-   let line='';
-   for(const chunk of para.match(/\S+| +/g)??[]){
-    for (const char of chunk) {
-     if(f.widthOfTextAtSize(line+char,size)>width-2*margin){ensure(size+6);page.drawText(line.trimEnd(),{x:margin,y,size,font:f,color:ink});y-=size+6;line='';}
-     line+=char;
+  const leading=arabicFont&&arabic.test(value)?size+12:size+6;
+  const max=width-2*margin;
+  type Run={body:string;rtl:boolean;advance:number};
+  const measure=(body:string,rtl:boolean)=>(rtl&&arabicFont?arabicFont:f).widthOfTextAtSize(body,size);
+  for(const para of value.normalize('NFC').split(/\r?\n/)){
+   const rtl=arabic.test(para.match(/\p{L}/u)?.[0]??'');
+   let runs:Run[]=[],used=0;
+   const flush=()=>{
+    ensure(leading);
+    let cursor=rtl?width-margin-used:margin;
+    // Reverse the order of words inside RTL spans, preserving Latin phrases.
+    const groups:Run[][]=[];
+    for(const run of runs){
+     const previous=groups.at(-1);
+     if(!previous || previous[0].rtl!==run.rtl && run.body.trim()){
+      const gap=previous?.at(-1);
+      if(gap && !gap.body.trim())previous!.pop();
+      if(gap && !gap.body.trim())groups.push([gap]);
+      groups.push([run]);
+     }else previous.push(run);
     }
+    for(const run of (rtl?groups.reverse():groups).flatMap(g=>g[0].rtl?g.reverse():g)){
+     page.drawText(run.body,{x:cursor,y,size,font:run.rtl&&arabicFont?arabicFont:f,color:ink});
+     cursor+=run.advance;
+    }
+    y-=leading; runs=[]; used=0;
+   };
+   // Shape Arabic words as a unit. Keep numbers and Latin identifiers in logical order.
+   for(const token of para.match(/\s+|[\p{Script=Arabic}\p{M}]+|[^\s\p{Script=Arabic}\p{M}]+/gu)??[]){
+    const isArabic=arabic.test(token);
+    const body=isArabic?token:Array.from(token).map(ch=>{
+     if(/\s/.test(ch))return ' ';
+     try{f.encodeText(ch);return ch;}catch{return '?';}
+    }).join('');
+    const advance=measure(body,isArabic);
+    if(used+advance>max&&runs.length)flush();
+    if(advance<=max){
+     if(used===0&&!body.trim())continue;
+     runs.push({body,rtl:isArabic,advance}); used+=advance;
+     continue;
+    }
+    // A very long reference or word must fit inside the printable area.
+    let part='';
+    for(const ch of body){
+     if(part&&measure(part+ch,isArabic)>max){
+      used=measure(part,isArabic);runs.push({body:part,rtl:isArabic,advance:used});flush();part='';
+     }
+     part+=ch;
+    }
+    used=measure(part,isArabic);runs.push({body:part,rtl:isArabic,advance:used});
    }
-   ensure(size+6); page.drawText(line.trimEnd(),{x:margin,y,size,font:f,color:ink});y-=size+6;
+   flush();
   }
  }
  function sign(label:string,name:string,lines:Strokes){

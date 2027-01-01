@@ -9,17 +9,19 @@ const sql=await fs.readFile(new URL('../../../supabase/baselines/v41.schema.sql'
 await pg.exec(await fs.readFile(new URL('../stubs.sql',import.meta.url),'utf8'));
 await pg.exec("create role service_role nologin bypassrls; create role supabase_admin nologin;");
 try{await pg.exec(sql);}catch(e){let p=Number(e.position)||0;console.error({code:e.code,msg:e.message,context:sql.slice(Math.max(0,p-100),p+180)});throw new Error('schema restore failed');}
+await pg.exec(await fs.readFile(new URL('../../../supabase/baselines/v41.translation.sql',import.meta.url),'utf8'));
 await pg.exec(await fs.readFile(new URL('../../../supabase/migrations/20261231172244_voice_plan_idempotent.sql',import.meta.url),'utf8'));
 const one=async(s,params=[]) => (await pg.query(s,params)).rows[0];
-assert.deepEqual(await one("select (select count(*)::int from pg_tables where schemaname='public' and rowsecurity) public_tables, (select count(*)::int from pg_policies where schemaname in ('public','storage')) policies, (select count(*)::int from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname in ('public','private')) routines"),{public_tables:24,policies:70,routines:61});
+assert.deepEqual(await one("select (select count(*)::int from pg_tables where schemaname='public' and rowsecurity) public_tables, (select count(*)::int from pg_policies where schemaname in ('public','storage')) policies, (select count(*)::int from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname in ('public','private')) routines"),{public_tables:24,policies:70,routines:63});
+await pg.exec(await fs.readFile(new URL('../../../supabase/migrations/20270101160213_material_checklists.sql',import.meta.url),'utf8'));
 const relations=(await pg.query(
   "select format('%I.%I',schemaname,tablename) qualified_name from pg_tables where schemaname in ('public','private') order by 1"
 )).rows;
-assert.equal(relations.length,26);
+assert.equal(relations.length,28);
 for (const {qualified_name} of relations) {
   assert.deepEqual(await one('select count(*)::int as rows from '+qualified_name),{rows:0},qualified_name);
 }
-console.log('Schema restore: 26 empty app tables (24 public RLS), 70 public/storage policies, 61 routines');
+console.log('Schema restored with translation quotas and voice assistant. After checklists: 28 empty tables.');
 await pg.exec("insert into auth.users(id,email) values ('00000000-0000-4000-8000-000000000011','manager@example.test'), ('00000000-0000-4000-8000-000000000012','artisan@example.test'); insert into public.profiles(id,full_name) select id,email from auth.users; insert into public.workspaces(id,name) values ('00000000-0000-4000-8000-000000000001','Audit A'), ('00000000-0000-4000-8000-000000000002','Audit B'); insert into public.memberships(workspace_id,user_id,role) values ('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000011','manager'),('00000000-0000-4000-8000-000000000002','00000000-0000-4000-8000-000000000011','manager'),('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000012','artisan'); insert into public.clients(id,workspace_id,name) values('00000000-0000-4000-8000-000000000088','00000000-0000-4000-8000-000000000002','Autre espace'); set role authenticated; select set_config('request.jwt.claims','{\"sub\":\"00000000-0000-4000-8000-000000000011\"}',false);");
 const wid='00000000-0000-4000-8000-000000000001';
 assert.deepEqual(await one(
@@ -59,6 +61,44 @@ const voiceResult=await applyVoice(voice);assert.deepEqual(await applyVoice(voic
 assert.equal((await one("select count(*)::int n from public.tasks where project_id=$1 and title='Voice test' and estimated_minutes=960",[p.id])).n,1);
 await assert.rejects(applyVoice({...voice,rows:[{title:'other'}]}),/Demande déjà utilisée/);
 console.log('Voice plan atomic retry and conflict passed');
+const freshPlan=(plan)=>one("select public.apply_voice_plan($1,gen_random_uuid(),$2::jsonb) as result",[wid,JSON.stringify(plan)]);
+await assert.rejects(freshPlan({mode:'new',draft:{name:'Rollback vocal'},rows:[{title:'Travaux'},{title:''}]}),/Tâche invalide/);
+assert.equal((await one("select count(*)::int n from public.projects where name='Rollback vocal'")).n,0);
+const newPlan=await freshPlan({mode:'new',draft:{name:'Plan vocal'},rows:[{title:'Travaux'}]});
+assert.equal(newPlan.result.count,1);
+const independent=await freshPlan({mode:'independent',rows:[{title:'Courses',artisan_id:artisan.id}]});
+assert.equal(independent.result.count,1);
+assert.equal((await one("select count(*)::int n from public.personal_todos where title='Courses' and assignee_artisan_id=$1",[artisan.id])).n,1);
+for (const quota of ['reserve_translation','reserve_ai_request']) {
+  const reserve=()=>one('select public.'+quota+'($1)',[wid]);
+  await reserve(); await reserve();
+  await assert.rejects(reserve(),/Limite/);
+}
+console.log('New project, atomic rollback, independent task and per-minute quotas passed');
+const table='public.material_checklist_items';
+const add=(key,label)=>one('insert into '+table+'(workspace_id,list_key,label) values ($1,$2,$3) returning id,version,checked',[wid,key,label]);
+for(const key of ['protection','hapsheim','garage1','garage2','garage3']) await add(key,'Bâche');
+const truck=await add('truck','Bâche');
+assert.equal(truck.checked,false);
+await assert.rejects(add('truck',' bâche '),/duplicate key/);
+await assert.rejects(add('unknown','Bâche'),/check constraint/);
+assert.deepEqual(await one('update '+table+' set checked=true where id=$1 and version=1 returning version,checked',[truck.id]),{version:2,checked:true});
+assert.equal(await one('update '+table+' set checked=false where id=$1 and version=1 returning id',[truck.id]),undefined);
+assert.equal((await one('select count(*)::int n from '+table+' where checked')).n,1);
+assert.equal((await one('select count(*)::int n from '+table+' where workspace_id<>$1',[wid])).n,0);
+await pg.exec("reset role; update public.memberships set active=false where workspace_id='00000000-0000-4000-8000-000000000001' and role='manager'; set role authenticated");
+assert.equal((await one('select count(*)::int n from '+table)).n,0);
+await assert.rejects(add('garage1','Interdit'),/row-level security/);
+await pg.exec("reset role; update public.memberships set active=true where workspace_id='00000000-0000-4000-8000-000000000001' and role='manager'; set role authenticated");
+assert.deepEqual(await one('delete from '+table+' where id=$1 and version=2 returning id',[truck.id]),{id:truck.id});
+await pg.exec("select set_config('request.jwt.claims','{\"sub\":\"00000000-0000-4000-8000-000000000012\"}',false)");
+assert.equal((await one('select count(*)::int n from '+table)).n,0);
+await assert.rejects(add('truck','Nouveau'),/row-level security/);
+assert.equal(await one('delete from '+table+' returning id'),undefined);
+await assert.rejects(freshPlan(voice),/Accès refusé/);
+await one('select public.reserve_translation($1)',[wid]);
+await assert.rejects(one("select public.reserve_translation('00000000-0000-4000-8000-000000000002')"),/Accès refusé/);
+console.log('Six separate lists, duplicates, stale version, inactive manager, deletion and artisan restrictions passed');
 console.log('Column ACL, accountless artisan, and per-line quote totals passed');
 console.log('Project RPC: four macro tasks, inline client, atomic rollback, no duplicate, isolated client binding; task validation/reopen trigger and version passed');
 }finally{await pg.close();}

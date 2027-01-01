@@ -1,3 +1,4 @@
+import {managerMembership} from '@/lib/workspace';
 import {Tr} from '@/components/Language';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
@@ -16,9 +17,7 @@ async function session() {
   const db = await createClient();
   const { data: { user } } = await db.auth.getUser();
   if (!user) redirect('/connexion');
-  const { data } = await db.from('memberships').select('workspace_id')
-    .eq('user_id', user.id).eq('role', 'manager').eq('active', true)
-    .order('workspace_id').limit(1).maybeSingle();
+  const { data } = await managerMembership(db,user.id);
   if (!data) redirect('/interventions');
   return { db, w: data.workspace_id };
 }

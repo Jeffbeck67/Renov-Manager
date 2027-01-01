@@ -2,49 +2,33 @@
 
 Application web (Next.js + Supabase), utilisable sur ordinateur et téléphone.
 
-## Fonctions
+## Version 4.2
+
+Consulter le [guide de la version 4.2](docs/version-4.2.md) pour l’assistant bilingue, les listes, la séparation des environnements et les conditions de mise en ligne.
+
+Le tableau de bord et la page Matériel proposent en bas les six checklists des managers.
+La liste Protection des sols et du chantier propose des articles à ajouter volontairement.
+Le camion, le stockage rue de Hapsheim et les garages 1, 2 et 3 ne présument aucun stock.
+Une coche marque une vérification. Modifier le nom ou la quantité remet l’article à vérifier.
+Les listes sont partagées par espace et restent indépendantes des commandes par chantier.
+Pour actualiser la vue après un changement sur un autre appareil, utiliser « Actualiser ».
+
+La reconstruction V4.1, les quotas de traduction et la migration des checklists sont décrits
+dans [la procédure de reconstruction](docs/diagnostic-reconstruction-v41.md#complément-local-du-1er-janvier-2027).
+Les URL de préversion et de production doivent viser des bases séparées avant tout essai métier.
+Le workflow de vérification utilise un serveur local et des données fictives.
+
+## Fonctions historiques
 Chantiers et étapes · tâches (priorité, dates, durée, métier, intervenant, statut) · checklist matériel générée selon le métier ·
 documents et liens par tâche · photos par étape · métré · devis (HT / TVA / TTC, impression PDF) ·
 PV de réception avec réserves · équipe et invitations par lien · isolation des données par entreprise (RLS).
 
-## Rôles
-| Action | Manager | Intervenant |
-|---|---|---|
-| Voir chantiers, tâches, métré, photos, PV | oui | oui |
-| Créer / modifier chantiers, tâches, métré, PV, équipe | oui | non |
-| Changer le statut et pointer le matériel | oui | sur ses tâches |
-| Ajouter photos, documents, liens | oui | oui |
-| Devis | oui | invisibles |
+## Accès
 
-Un compte appartient à une seule entreprise.
-
-## Mise en ligne
-
-**Attention :** la procédure historique ci-dessous concerne le schéma initial,
-pas la préversion V4.1. Pour la V4.1, voir le
-[socle, diagnostic et procédure de reconstruction](docs/diagnostic-reconstruction-v41.md).
-Ne lancez pas la réparation historique des migrations sur une base V4.1.
-
-### 1. Supabase (base de données et comptes)
-1. Créez un projet sur https://supabase.com.
-2. **SQL Editor** : collez tout le contenu de `supabase/migrations/0001_init.sql`, puis **Run** (une seule fois).
-3. Notez l'URL du projet et la clé **publishable** (Project Settings > API). N'utilisez jamais la clé secrète ici.
-
-### 2. GitHub et Vercel (le site)
-1. Mettez ce dossier dans un dépôt GitHub (privé).
-2. Sur https://vercel.com : **Add New > Project**, choisissez le dépôt.
-3. Ajoutez les variables d'environnement de `.env.example`. `NEXT_PUBLIC_SITE_URL` = l'adresse Vercel du site.
-4. **Deploy**. Si vous changez une variable ensuite, relancez un déploiement.
-
-### 3. Réglages Supabase indispensables
-1. **Authentication > URL Configuration** : *Site URL* = l'adresse du site ; *Redirect URLs* = `https://votre-site/**`.
-2. **E-mails** : le service d'envoi intégré de Supabase n'écrit qu'aux membres de votre équipe Supabase et est très limité
-   (voir https://supabase.com/docs/guides/auth/auth-smtp). Configurez votre propre **SMTP** avant d'inviter des personnes.
-
-Premier usage : créez votre compte, nommez votre entreprise, puis invitez l'équipe depuis **Équipe**.
+Le compte peut appartenir à plusieurs espaces. Les managers peuvent choisir leur espace actif. Les artisans accèdent à leurs interventions et aux fonctions autorisées pour leur rôle.
 
 ## Sur votre ordinateur
-Node.js 22 ou plus.
+Utiliser Node.js 24 ou plus récent et une instance de test isolée.
 
     cp .env.example .env.local   # puis remplissez les valeurs
     npm install
@@ -52,17 +36,15 @@ Node.js 22 ou plus.
 
 ## Tests
 
-    npm test                     # calculs de devis, matériel, redirections\n    npm ci --prefix tests/db/reconstruction --ignore-scripts\n    npm --prefix tests/db/reconstruction test   # socle V4.1, base en mémoire
+    npm test                     # calculs de devis, matériel, redirections
+    npm ci --prefix tests/db/reconstruction --ignore-scripts
+    npm --prefix tests/db/reconstruction test   # socle V4.1, base en mémoire
     DATABASE_URL=postgres://... npm run test:db   # sécurité, sur une base PostgreSQL VIDE et jetable
     npm run typecheck && npm run build
 
-## Déploiement automatisé
-- **Site** : Vercel redéploie à chaque envoi sur `main`.
-- **Tests** : GitHub Actions (`.github/workflows/ci.yml`) les lance à chaque envoi.
-- **Base de données** (facultatif) : dans GitHub, ajoutez la variable `DEPLOY_DB=true` et les secrets
-  `SUPABASE_ACCESS_TOKEN`, `SUPABASE_DB_PASSWORD`, `SUPABASE_PROJECT_ID`. Comme la première migration a été passée à la main,
-  exécutez une fois : `npx supabase link --project-ref <id>` puis `npx supabase migration repair --status applied 0001`.
-  Chaque évolution du schéma va ensuite dans un nouveau fichier `supabase/migrations/0002_....sql`.
+## Mise en ligne
+
+Suivre le [guide de la version 4.2](docs/version-4.2.md#exploitation). La suite historique de tests SQL est réservée à une base vide et jetable.
 
 ## Limites actuelles
 - Les invitations produisent un lien à transmettre vous-même (pas d'envoi automatique).
@@ -84,7 +66,7 @@ Depuis **Réception**, « Signer / PV signé » permet au client et au manager d
 
 Appliquer la migration `*_reception_signed_records.sql` au schéma actuel, avant le déploiement de cette interface. Les anciens PV ne sont pas modifiés. La préversion n'envoie aucun e-mail automatique et la signature tactile ne doit pas être présentée comme une signature qualifiée.
 
-L’assistant accepte la dictée en français lorsqu’elle est prise en charge par le navigateur, ou via le clavier du téléphone. La préparation manuelle reste disponible si l’analyse IA est indisponible. L’analyse peut utiliser le fournisseur IA déjà configuré ; elle ne se lance pas automatiquement.
+L’assistant propose la dictée en français et en arabe, les brouillons avec confirmation et la consultation des chantiers.
 
 L’ajout de photos propose l’appareil photo et les fichiers du téléphone. Les images sont réduites à deux mégapixels par défaut ; JPEG, PNG et WebP peuvent être conservés à l’identique jusqu’à 5 Mo. Les HEIC nécessitent un navigateur capable de les lire pour les convertir en JPEG.
 
