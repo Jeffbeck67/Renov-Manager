@@ -1,3 +1,6 @@
+import {managerMembership} from '@/lib/workspace';
+import PdfPreview from './pdf-preview';
+import css from './reception.module.css';
 import {Tr} from '@/components/Language';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
@@ -19,6 +22,10 @@ async function record(_state: string | null, form: FormData) {
  const db=await createClient();
  const {data:{user}}=await db.auth.getUser();
  if(!user)redirect('/connexion');
+ const {data:m}=await managerMembership(db,user.id);
+ if(!m)return 'Espace indisponible.';
+ const {data:receipt}=await db.from('project_receptions').select('id').eq('workspace_id',m.workspace_id).eq('id',id).maybeSingle();
+ if(!receipt)return 'Espace indisponible.';
  const args={p_reception:id,p_hash:hash,p_outcome:decision,
     p_client:client,p_manager:manager,p_client_strokes:a,p_manager_strokes:b,p_consent:true};
  const send=get('send_manager')==='yes';
@@ -32,7 +39,8 @@ async function record(_state: string | null, form: FormData) {
  if(result.error?.message==='manager_gmail_not_connected')return 'Reconnectez Gmail avant de demander l’envoi.';
  if(result.error?.message==='manager_address_changed')return 'L’adresse confirmée a changé. Actualisez la page.';
  if(result.error?.code==='22023')return 'La décision ne correspond pas à l’état des réserves. Vérifiez le dossier.';
- if(result.error)return 'Le PV n’a pas été enregistré. Vérifiez vos droits ou réessayez.';
+ if(result.error)return 'La réception n’a pas été enregistrée. Vérifiez vos droits ou réessayez.';
+ if(!result.data)return 'Cette réception est déjà signée. Actualisez la page pour consulter le document enregistré.';
  if(send&&result.data) await deliverToSigningManager(id).catch(()=>undefined);
  redirect('/reception-signature?id='+id);
 }
@@ -47,7 +55,7 @@ async function retryDelivery(form: FormData) {
 
 function DeliveryStatus({delivery, pilot, id}: {delivery:DeliveryRow|null;pilot:string|null;id:string}) {
  if(!delivery) return <p className="muted">{pilot
-  ? 'Aucun envoi demandé pour cette version du PV.'
+  ? 'Aucun envoi demandé pour cette version du document.'
   : 'Envoi automatique non activé pour ce compte. Le PDF reste téléchargeable.'}</p>;
  const time=Date.now();
  const expired=delivery.attempts>=8||Boolean(delivery.transport==='resend'&&delivery.first_attempt_at&&time-Date.parse(delivery.first_attempt_at)>=23*60*60*1000);
@@ -67,14 +75,16 @@ function DeliveryStatus({delivery, pilot, id}: {delivery:DeliveryRow|null;pilot:
  </section>;
 }
 
-export default async function SignReception({searchParams}: {searchParams:Promise<{id?:string}>}) {
- const {id}=await searchParams;
+export default async function SignReception({searchParams}: {searchParams:Promise<{id?:string;closeError?:string}>}) {
+ const {id,closeError}=await searchParams;
  if(!id||!receptionId.test(id))redirect('/gestion?tab=reception');
  const db=await createClient();
  const {data:{user}}=await db.auth.getUser();
  if(!user)redirect('/connexion');
+ const {data:membership}=await managerMembership(db,user.id);
+ if(!membership)redirect('/interventions');
  const [signedResult,previewResult,profileResult,deliveryResult,mode]=await Promise.all([
-  db.from('reception_signed_records').select('signed_at,outcome,signatory_client,signatory_manager,content_hash,snapshot').eq('reception_id',id).maybeSingle(),
+  db.from('reception_signed_records').select('signed_at,outcome,signatory_client,signatory_manager,content_hash,snapshot').eq('workspace_id',membership.workspace_id).eq('reception_id',id).maybeSingle(),
   db.rpc('reception_signing_preview',{p_reception:id}),
   db.from('profiles').select('full_name').eq('id',user.id).maybeSingle(),
   db.from('reception_manager_delivery').select('recipient,status,transport,attempts,first_attempt_at,last_attempt_at,accepted_at').eq('reception_id',id).maybeSingle(),
@@ -84,29 +94,55 @@ export default async function SignReception({searchParams}: {searchParams:Promis
  const preview=previewResult.data as {data:ReceiptSnapshot;hash:string}|null;
  const signed=signedResult.data as Omit<SignedReceipt,'client_signature'|'manager_signature'|'reception_id'>|null;
  const s=signed?.snapshot??preview?.data;
- if (!s || signedResult.error) return <section className="rm-panel" style={{margin:20}}><h1><Tr text={"PV indisponible"}/></h1><p><Tr text={"Ce document est réservé au manager du chantier et doit être activé dans cet environnement."}/></p><Link href="/gestion?tab=reception"><Tr text={"Retour aux réceptions"}/></Link></section>;
+ if (!s || s.workspace_id!==membership.workspace_id || signedResult.error) return <section className="rm-panel" style={{margin:20}}><h1><Tr text={"Réception indisponible"}/></h1><p><Tr text={"Ce document est réservé au manager du chantier et doit être activé dans cet environnement."}/></p><Link href="/gestion?tab=reception"><Tr text={"Retour aux réceptions"}/></Link></section>;
  const back='/gestion?tab=reception&project='+s.project_id;
- return <main className="rm-panel stack" style={{maxWidth:820,margin:'20px auto'}}>
-  <Link href={back}><Tr text={"← Réception du chantier"}/></Link>
-  <Link href="/reception-gmail"><Tr text={"Gérer l’envoi Gmail au manager"}/></Link>
-  <h1>{signed?'Procès-verbal de réception signé':'Relire et signer le procès-verbal'}</h1>
-  <p><strong>{s.project}</strong>{s.address?' · '+s.address:''}</p>
-  <p><Tr text={"Date de visite :"}/> {printReceiptDate(s.date)} · Entreprise : {s.company}</p>
-  {s.company_details&&<p>{s.company_details}</p>}
-  {s.client&&<p><Tr text={"Client :"}/> {s.client}{s.client_address?' · '+s.client_address:''}</p>}
-  {s.notes&&<p style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{s.notes}</p>}
-  <h2><Tr text={"Réserves au moment de la réception"}/></h2>
-  {!s.reserves.length?<p><Tr text={"Aucune réserve saisie."}/></p>:<ul>{s.reserves.map((r,i)=><li key={i}>
-    <strong>{r.title}</strong>{r.description?' : '+r.description:''}{r.due_date?' · Échéance '+printReceiptDate(r.due_date):''}
-    {r.resolved_at?' · Levée le '+printReceiptDate(r.resolved_at):' · À lever'}
-   </li>)}</ul>}
-  {signed?<section className="stack">
-   <p><strong>{receptionOutcomes[signed.outcome]}</strong></p>
-   <p><Tr text={"Enregistré le"}/> {new Date(signed.signed_at).toLocaleString('fr-FR',{timeZone:'Europe/Paris'})} par {signed.signatory_client} et {signed.signatory_manager}.</p>
-   <Link href={'/api/reception-pdf?id='+id} className="rm-primary"><Tr text={"Télécharger le PV signé (PDF)"}/></Link>
-   <p className="muted"><Tr text={"Version figée. Aucun envoi au client."}/></p>
-   <DeliveryStatus delivery={deliveryResult.data as DeliveryRow|null} pilot={!deliveryResult.data||deliveryResult.data.transport===mode?.transport?pilot:null} id={id}/>
-  </section>:preview&&<SigningForm id={id} hash={preview.hash} client={s.client??''} manager={profileResult.data?.full_name??''}
-   hasOpenReserves={s.reserves.some(v=>!v.resolved_at)} managerDelivery={deliveryResult.error ? null : pilot} save={record}/>}
- </main>;
+ const url='/api/reception-pdf?id='+id;
+ const live= signed?await db.from('project_receptions').select('status').eq('workspace_id',s.workspace_id).eq('id',id).maybeSingle():null;
+ const unresolved=signed?await db.from('reception_reservations').select('id').eq('workspace_id',s.workspace_id)
+   .eq('project_id',s.project_id).is('resolved_at',null).limit(1):null;
+ return <div className={css.frame}>
+  <div className={css.breadcrumb}>
+   <Link href={'/?view=projects&project='+s.project_id}>← <Tr text="Chantier"/></Link>
+   <Link href={back}><Tr text="Visites et réserves"/></Link>
+  </div>
+  <header className={css.heading}>
+   <small><Tr text={signed?'RÉCEPTION SIGNÉE':'RÉCEPTION DES TRAVAUX'}/> · {printReceiptDate(s.date)}</small>
+   <h1>{s.project}</h1>
+   <p>{[s.client,s.address].filter(Boolean).join(' · ')}</p>
+  </header>
+  {signed?<div className={css.workflow}>
+   <PdfPreview url={url} signed/>
+   <section className={'rm-panel stack '+css.summary}>
+    <h2><Tr text={receptionOutcomes[signed.outcome]}/></h2>
+    <p><Tr text="Enregistré le"/> {new Date(signed.signed_at).toLocaleString('fr-FR',{timeZone:'Europe/Paris'})}</p>
+    <strong>{signed.signatory_client} · {signed.signatory_manager}</strong>
+    <p className="muted"><Tr text="Version figée. Aucun envoi au client."/></p>
+    {live?.data?.status==='closed'?<p className="notice"><Tr text="Réceptionné et clôturé"/></p>:
+     signed.outcome==='refused'?<Link href={back+'&action=reception&edit=new'}><Tr text="+ Nouvelle réception"/></Link>:
+     unresolved?.data?.length===0?<form className="stack" action={closeProject}>
+      <input type="hidden" name="id" value={id}/>
+      <small><Tr text="La clôture nécessite la validation de toutes les tâches et la levée des réserves."/></small>
+      <Submit className="secondary" confirm="Clôturer le chantier et le déplacer dans les archives ?"><Tr text="Clôturer le chantier"/></Submit>
+     </form>:<Link href={back}><Tr text="Suivre les réserves"/></Link>}
+    {closeError&&<p role="alert" className="notice error"><Tr text="Clôture impossible. Vérifiez les tâches, les réserves et les autres visites."/></p>}
+    <DeliveryStatus delivery={deliveryResult.data as DeliveryRow|null} pilot={!deliveryResult.data||deliveryResult.data.transport===mode?.transport?pilot:null} id={id}/>
+    {pilot&&<Link href="/reception-gmail"><Tr text="Gérer l’envoi Gmail au manager"/></Link>}
+   </section>
+  </div>:preview&&<SigningForm key={preview.hash} id={id} hash={preview.hash} client={s.client??''} manager={profileResult.data?.full_name??''}
+    back={back} canReserve={!['accepted','closed'].includes(preview.data.status??'')}
+    hasOpenReserves={s.reserves.some(v=>!v.resolved_at)} managerDelivery={deliveryResult.error?null:pilot} save={record}/>}
+ </div>;
+}
+
+async function closeProject(form:FormData){
+ 'use server';
+ const id=String(form.get('id')??'');
+ if(!receptionId.test(id))redirect('/gestion?tab=reception');
+ const db=await createClient();
+ const {data:{user}}=await db.auth.getUser();
+ if(!user)redirect('/connexion');
+ const {data:m}=await managerMembership(db,user.id);
+ if(!m)redirect('/interventions');
+ const result=await db.rpc('close_received_project',{p_workspace:m.workspace_id,p_reception:id});
+ redirect('/reception-signature?id='+id+(result.error||!result.data?'&closeError=1':''));
 }

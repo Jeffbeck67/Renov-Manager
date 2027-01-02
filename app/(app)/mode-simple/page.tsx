@@ -9,6 +9,7 @@ import { cache, type ReactNode } from 'react';
 import { createClient } from '@/lib/supabase/server';
 import { Submit } from '@/components/Submit';
 import TaskPhotoUpload from '@/components/TaskPhotoUpload';
+import ReceptionButton from '@/components/ReceptionButton';
 import SimpleHeader from './simple-header';
 import styles from './simple.module.css';
 
@@ -117,7 +118,7 @@ export default async function Simple({searchParams}: {
     {q.ok && <p role="status" className="notice"><Tr text={"Modification enregistrée."}/></p>}
     {!projectsView && <p><Link href="/a-faire"><Tr text={"Voir les tâches indépendantes"}/></Link></p>}
     {projectsView ? project
-      ? <Group title={project.name} rows={tasks.filter(t=>t.project_id===project.id).map(row)} empty="Aucune tâche pour ce chantier."/>
+      ? <><ReceptionButton project={project.id} finished/><Group title={project.name} rows={tasks.filter(t=>t.project_id===project.id).map(row)} empty="Aucune tâche pour ce chantier."/></>
       : <Group title="Chantiers actifs" empty="Aucun chantier actif." rows={projects.map(p=><div key={p.id} className={styles.row}><Link href={path+'?section=chantiers&chantier='+p.id}>{p.name}</Link>
           {p.address && <span className={styles.meta}>{p.address}</span>}</div>)}/>
       : manager ? <>

@@ -50,7 +50,7 @@ async function documents(db:Db,w:string,names:Map<string,string>,project:string,
  }
  for(const r of visits.data){
   const snapshot=snapshots.get(r.id);
-  const title=join([t('PV de réception','محضر الاستلام'),names.get(r.project_id),date(r.visit_date)]);
+  const title=join([t('Réception des travaux','محضر الاستلام'),names.get(r.project_id),date(r.visit_date)]);
   const reservations=(rows:ReceiptSnapshot['reserves'])=>rows.map(x=>join([t('Réserve','تحفظ'),x.title,x.description,
    x.due_date&&date(x.due_date),x.resolved_at?t('Levée','تم الحل'):t('À lever','مفتوح')]));
   result.push({title,body:join([r.notes,...reservations(byVisit.get(r.id)??[])]),href:'/documents?type=reception&project='+r.project_id+'&reception='+r.id});
@@ -113,7 +113,7 @@ export async function POST(request:Request){
    const sources=await documents(db,w,names,project,t);
    const normalized=fold(query);
    const type=/(^| )devis( |$)|عرض سعر/.test(normalized)?t('Devis','عرض سعر'):
-    /(^| )pv( |$)|reception|محضر/.test(normalized)?t('PV de réception','محضر الاستلام'):
+    /(^| )pv( |$)|reception|محضر/.test(normalized)?t('Réception des travaux','محضر الاستلام'):
     /compte rendu|تقرير/.test(normalized)?t('Compte rendu','تقرير'):'';
    const terms=type?normalized.replace(/\b(devis|pv|reception|compte rendu|dit|parle|concernant)\b|عرض سعر|محضر الاستلام|تقرير/g,' '):query;
    const {items,total}=excerpt(type?sources.filter(s=>s.title.startsWith(type)):sources,terms);

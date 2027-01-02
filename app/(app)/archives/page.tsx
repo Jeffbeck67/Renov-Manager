@@ -170,7 +170,7 @@ export default async function Archives({ searchParams }: {
           <h3><Tr text={"Réception"}/></h3>
           {!record.receptions.length && <p><Tr text={"Aucune réception enregistrée."}/></p>}
           {record.receptions.map(reception => <p key={reception.id}>
-            <Link href={'/documents?type=reception&project=' + record.id + '&reception=' + reception.id}>PV de réception du {fmtDate(reception.visit_date)}</Link>
+            <Link href={'/reception-signature?id=' + reception.id}><Tr text="Réception des travaux"/> · {fmtDate(reception.visit_date)}</Link>
           </p>)}
         </> : <details>
           <summary><Tr text={"Réactiver ce chantier"}/></summary>

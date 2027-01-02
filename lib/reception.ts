@@ -5,7 +5,7 @@ export type Strokes = [number, number][][];
 export type ReceiptSnapshot = {
   reception_id: string; workspace_id: string; project_id: string; date: string; project: string; address: string | null;
   client: string | null; client_address: string | null; company: string; company_details: string;
-  notes: string | null; reserves: { title: string; description: string | null; due_date: string | null; resolved_at: string | null }[];
+  status?:string; works?:string[]; notes: string | null; reserves: { photo_jpeg?:string|null; title: string; description: string | null; due_date: string | null; resolved_at: string | null }[];
 };
 export type SignedReceipt = {
   reception_id: string; signed_at: string; outcome: keyof typeof receptionOutcomes; content_hash: string;

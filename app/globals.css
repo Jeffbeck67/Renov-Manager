@@ -134,3 +134,10 @@ td.n, th.n { text-align:right; white-space:nowrap; }
 .rm-mode-switch { flex-wrap:wrap; gap:6px; }
 .workspace-picker { display:flex; align-items:center; gap:6px; max-width:100%; }
 .workspace-picker select { min-width:0; max-width:220px; }
+
+.pv-directory{display:grid;gap:12px}
+.pv-directory .rm-panel,.pv-links{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;min-width:0;overflow-wrap:anywhere}
+.pv-directory .rm-panel{margin:0}
+.pv-directory h2{margin:8px 0 2px;font-size:19px}
+.pv-links a:not(.rm-primary){font-weight:600;font-size:14px;color:#194b6b;text-underline-offset:3px}
+@media(max-width:760px){.pv-links{width:100%}.rm-mode-switch{justify-content:center;padding:6px}.rm-mode-switch .button,.rm-mode-switch button{font-size:13px;padding-inline:8px;margin-inline-end:0!important}}

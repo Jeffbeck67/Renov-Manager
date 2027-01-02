@@ -14,6 +14,7 @@ await pg.exec(await fs.readFile(new URL('../../../supabase/migrations/2026123117
 const one=async(s,params=[]) => (await pg.query(s,params)).rows[0];
 assert.deepEqual(await one("select (select count(*)::int from pg_tables where schemaname='public' and rowsecurity) public_tables, (select count(*)::int from pg_policies where schemaname in ('public','storage')) policies, (select count(*)::int from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname in ('public','private')) routines"),{public_tables:24,policies:70,routines:63});
 await pg.exec(await fs.readFile(new URL('../../../supabase/migrations/20270101160213_material_checklists.sql',import.meta.url),'utf8'));
+await pg.exec(await fs.readFile(new URL('../../../supabase/migrations/20270101210753_mobile_reception.sql',import.meta.url),'utf8'));
 const relations=(await pg.query(
   "select format('%I.%I',schemaname,tablename) qualified_name from pg_tables where schemaname in ('public','private') order by 1"
 )).rows;
@@ -75,6 +76,46 @@ for (const quota of ['reserve_translation','reserve_ai_request']) {
   await assert.rejects(reserve(),/Limite/);
 }
 console.log('New project, atomic rollback, independent task and per-minute quotas passed');
+const visit=async project=>(await one("select public.open_project_reception($1,$2) id",[wid,project])).id;
+const receipt=await visit(p.id);
+assert.equal(await visit(p.id),receipt);
+const preview=async id=>(await one("select public.reception_signing_preview($1) doc",[id])).doc;
+const before=await preview(receipt);
+const stroke=JSON.stringify([[[0,0],[0.4,0.6]]]);
+const sign=(id,hash,outcome)=>one("select public.record_reception_signature($1,$2,$3,'Client','Manager',$4::jsonb,$4::jsonb,true) id",[id,hash,outcome,stroke]);
+const closePV=id=>one("select public.close_received_project($1,$2) id",[wid,id]);
+const jpeg=Buffer.from([255,216,255,...Array(26).fill(0),255,217]).toString('base64');
+const reserve=await one("insert into public.reception_reservations(workspace_id,project_id,reception_id,title,photo_jpeg) values ($1,$2,$3,'Joint',$4) returning id",[wid,p.id,receipt,jpeg]);
+const after=await preview(receipt);
+assert.equal(after.data.reserves[0].photo_jpeg,jpeg);
+await assert.rejects(sign(receipt,before.hash,'accepted'),/reception_changed/);
+await assert.rejects(sign(receipt,after.hash,'accepted'),/inconsistent/);
+assert.equal((await sign(receipt,after.hash,'reserved')).id,receipt);
+assert.equal((await sign(receipt,after.hash,'reserved')).id,null);
+assert.equal(await visit(p.id),receipt);
+await assert.rejects(closePV(receipt),/not_ready/);
+await one("update public.reception_reservations set resolved_at=now() where id=$1",[reserve.id]);
+await assert.rejects(closePV(receipt),/validées/);
+assert.equal((await one("select snapshot from public.reception_signed_records where reception_id=$1",[receipt])).snapshot.reserves[0].resolved_at,null);
+const done=await create("PV terminé",null,null,[{title:'Plomberie'}]);
+await one("update public.tasks set status='done' where project_id=$1",[done.id]);
+await one("update public.tasks set validated_at=now() where project_id=$1",[done.id]);
+const ready=await visit(done.id),doc=await preview(ready);
+assert.deepEqual(doc.data.works,['Plomberie']);
+await sign(ready,doc.hash,'accepted');
+assert.equal((await closePV(ready)).id,done.id);
+assert.equal((await one("select status from public.projects where id=$1",[done.id])).status,'closed');
+const shots=await create('Pièces jointes',null,null,[{title:'Test'}]);
+const photoVisit=await visit(shots.id);
+const addShot=photo=>one("insert into public.reception_reservations(workspace_id,project_id,reception_id,title,photo_jpeg) values ($1,$2,$3,'Image',$4)",[wid,shots.id,photoVisit,photo]);
+await assert.rejects(addShot('abc'),/check constraint/);
+for(let i=0;i<6;i++)await addShot(jpeg);
+await assert.rejects(addShot(jpeg),/photo_limit/);
+await addShot(null);
+const refused=await visit(newPlan.result.project);
+await sign(refused,(await preview(refused)).hash,'refused');
+await assert.rejects(closePV(refused),/not_ready/);
+console.log('Receipt reuse, stale preview, reservations, photos, signed snapshot, refusal and explicit closure passed');
 const table='public.material_checklist_items';
 const add=(key,label)=>one('insert into '+table+'(workspace_id,list_key,label) values ($1,$2,$3) returning id,version,checked',[wid,key,label]);
 for(const key of ['protection','hapsheim','garage1','garage2','garage3']) await add(key,'Bâche');
@@ -95,6 +136,9 @@ await pg.exec("select set_config('request.jwt.claims','{\"sub\":\"00000000-0000-
 assert.equal((await one('select count(*)::int n from '+table)).n,0);
 await assert.rejects(add('truck','Nouveau'),/row-level security/);
 assert.equal(await one('delete from '+table+' returning id'),undefined);
+await assert.rejects(visit(p.id));
+assert.equal(await preview(receipt),null);
+await assert.rejects(closePV(receipt));
 await assert.rejects(freshPlan(voice),/Accès refusé/);
 await one('select public.reserve_translation($1)',[wid]);
 await assert.rejects(one("select public.reserve_translation('00000000-0000-4000-8000-000000000002')"),/Accès refusé/);

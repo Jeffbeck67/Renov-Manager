@@ -716,6 +716,7 @@ export type Database = {
           description: string | null
           due_date: string | null
           id: string
+          photo_jpeg: string | null
           project_id: string
           reception_id: string
           resolved_at: string | null
@@ -728,6 +729,7 @@ export type Database = {
           description?: string | null
           due_date?: string | null
           id?: string
+          photo_jpeg?: string | null
           project_id: string
           reception_id: string
           resolved_at?: string | null
@@ -739,6 +741,7 @@ export type Database = {
           description?: string | null
           due_date?: string | null
           id?: string
+          photo_jpeg?: string | null
           project_id?: string
           reception_id?: string
           resolved_at?: string | null
@@ -1277,6 +1280,10 @@ export type Database = {
         }
         Returns: string
       }
+      close_received_project: {
+        Args: { p_reception: string; p_workspace: string }
+        Returns: string
+      }
       create_invited_collaborator: {
         Args: {
           p_email: string
@@ -1410,6 +1417,10 @@ export type Database = {
           expires_at: string
           role: string
         }[]
+      }
+      open_project_reception: {
+        Args: { p_project: string; p_workspace: string }
+        Returns: string
       }
       prepare_artisan_invite: {
         Args: { p_artisan: string; p_role: string; p_workspace: string }

@@ -455,3 +455,95 @@ test('choix d’espace, requête périmée et accès directs par rôle',onlyFixt
   await context.clearCookies({name:/^renov_workspace_/});await page.close();await worker.close();
  }
 });
+
+test('Réception mobile · aperçu, réserve illustrée, signatures tactiles et PDF figé',onlyFixture,async()=>{
+ const mobile=await browser.newContext({baseURL:url.origin,viewport:{width:390,height:844},hasTouch:true,isMobile:true,storageState:await context.storageState()});
+ const page=await mobile.newPage();
+ page.setDefaultTimeout(11000);
+ const cdp=await mobile.newCDPSession(page);
+ const button=name=>page.getByRole('button',{name,exact:true});
+ const ready=async()=>{
+   const canvas=page.locator('canvas');
+   await canvas.waitFor({state:'visible'});
+   assert.ok(await canvas.evaluate(c=>c.width>1000&&c.height>1000));
+   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+ };
+ async function sign(name,clear=false){
+  await button(name).click();
+  const modal=page.getByRole('dialog',{name});
+  const pad=modal.getByRole('img');
+  const trace=async()=>{
+   const box=await pad.boundingBox();assert.ok(box.width>290);
+   for(let i=0;i<12;i++){
+    await cdp.send('Input.dispatchTouchEvent',{type:i===0?'touchStart':'touchMove',
+     touchPoints:[{x:box.x+35+i*19,y:box.y+box.height*(.48+.27*Math.sin(i)),id:1}]});
+   }
+   await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+   await modal.locator('polyline').waitFor();
+  };
+  await trace();
+  if(process.env.RENOV_CAPTURE==='yes'&&name==='Signature de l’artisan')await page.screenshot({path:'../controles/signature-artisan-43.png'});
+  if(clear){
+   await button('Effacer').click();assert.ok(await button('Valider la signature').isDisabled());
+   await trace();
+   if(process.env.RENOV_CAPTURE==='yes')await page.screenshot({path:'../controles/signature-43.png'});
+  }
+  await button('Valider la signature').click();
+  await modal.waitFor({state:'hidden'});
+ }
+ try{
+  await createProject(page,{name:'Visite de réception'});
+  const projectURL=page.url();
+  await button('Réception').click();await ready();
+  const visit=page.url();
+  assert.ok(visit.includes('/reception-signature?id='));
+  await page.goto(projectURL);await button('Réception').click();await ready();
+  assert.equal(page.url(),visit);
+  assert.ok(await button('Enregistrer la réception signée').isDisabled());
+  await page.getByRole('link',{name:'+ Ajouter une réserve'}).click();
+  const modal=page.getByRole('dialog');
+  await modal.locator('input[name=title]').fill('Finition du seuil');
+  const pixel=await page.evaluate(()=>{const c=document.createElement('canvas');c.width=80;c.height=50;const ctx=c.getContext('2d');ctx.fillStyle='#287970';ctx.fillRect(0,0,80,50);return c.toDataURL().split(',')[1];});
+  await modal.locator('input[type=file]').setInputFiles({name:'seuil.png',mimeType:'image/png',buffer:Buffer.from(pixel,'base64')});
+  await modal.locator('img').waitFor();
+  await button('OK').click();
+  await page.waitForURL(visit);await ready();
+  assert.equal(await page.getByRole('radio',{name:'Reçue sans réserve'}).count(),0);
+  await page.getByRole('radio',{name:'Reçue avec réserves'}).check();
+  await ready();
+  if(process.env.RENOV_CAPTURE==='yes')await page.screenshot({path:'../controles/pv-mobile-43.png',fullPage:true});
+  await sign('Signature du client',true);
+  await page.getByLabel('Nom de l’artisan',{exact:true}).fill('Pierre Exemple');
+  assert.equal(await page.locator('input[name=client_strokes]').inputValue(),'[]');
+  await sign('Signature du client');await sign('Signature de l’artisan');
+  assert.ok(await button('Enregistrer la réception signée').isDisabled());
+  await page.getByLabel(/Les deux signataires/).check();
+  await button('Enregistrer la réception signée').click();
+  const link=page.getByRole('link',{name:'Télécharger la réception signée (PDF)'});
+  await link.waitFor();await ready();
+  const response=await mobile.request.get(await link.getAttribute('href'));
+  assert.equal(response.headers()['content-type'],'application/pdf');
+  assert.match(response.headers()['cache-control'],/no-store/);
+  const {PDFDocument}=await import('pdf-lib');
+  const pdf=await PDFDocument.load(await response.body());
+  assert.equal(pdf.getTitle(),'Réception des travaux');
+  assert.ok(pdf.getPageCount()>=1);
+  await page.reload();await link.waitFor();
+  assert.equal(await button('Enregistrer la réception signée').count(),0);
+  const id=new URL(visit).searchParams.get('id');
+  const oldDraft=await mobile.request.get('/api/reception-pdf?id='+id+'&draft='+'a'.repeat(64));
+  assert.equal(oldDraft.status(),409);
+  await page.goto('/documents?type=reception&reception='+id);
+  await link.waitFor();assert.equal(page.url(),visit);
+  await page.locator('#rm-language-select').selectOption('ar');
+  await page.waitForFunction(()=>document.documentElement.dir==='rtl');
+  await ready();
+  await page.locator('#rm-language-select').selectOption('fr');
+  await page.waitForFunction(()=>document.documentElement.dir==='ltr');
+  await page.goto('/gestion?tab=reception');
+  await page.getByRole('link',{name:'Voir la réception signée'}).first().waitFor();
+ }catch(error){
+  if(process.env.RENOV_CAPTURE==='yes')await page.screenshot({path:'../controles/pv-failure-43.png'});
+  throw error;
+ }finally{await mobile.close();}
+});

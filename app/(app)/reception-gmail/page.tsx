@@ -17,7 +17,7 @@ export default async function ReceptionGmail({searchParams}: {searchParams:Promi
  const connected=actor?Boolean(await readGmailConnection(actor.config,actor.user.id)):false;
  return <section className="rm-panel stack" style={{maxWidth:720,margin:'20px auto'}}>
   <Link href="/gestion?tab=reception"><Tr text={"← Réceptions"}/></Link>
-  <h1><Tr text={"Gmail · PV de réception"}/></h1>
+  <h1><Tr text={"Gmail · Réception des travaux"}/></h1>
   {info&&<p role="status">{info}</p>}
   {actor ? <>
    <p><Tr text={"Les copies signées sont envoyées uniquement à votre compte manager"}/> <strong>{actor.config.recipient}</strong>. Aucun e-mail client.</p>
@@ -27,6 +27,6 @@ export default async function ReceptionGmail({searchParams}: {searchParams:Promi
     <button className="rm-primary" name="action" value="connect">{connected?'Renouveler l’autorisation Google':'Connecter Gmail'}</button>
     {connected&&<button className="secondary" name="action" value="disconnect"><Tr text={"Déconnecter Gmail"}/></button>}
    </form>
-  </>:<p><Tr text={"Gmail n’est pas encore configuré pour le pilote manager sur cette préversion. La signature et le téléchargement du PV restent disponibles."}/></p>}
+  </>:<p><Tr text={"Gmail n’est pas encore configuré pour le pilote manager sur cette préversion. La signature et le téléchargement du document restent disponibles."}/></p>}
  </section>;
 }

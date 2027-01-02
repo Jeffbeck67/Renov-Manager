@@ -86,13 +86,13 @@ export async function sendGmailReceptionPdf(recipient:string,access:string,job:s
     !access||pdf.length<5||pdf.length>7_000_000)return bad;
  const boundary='renov-pv-'+job;
  const content=[
-  'From: <'+recipient+'>','To: <'+recipient+'>','Subject: Renov Manager : PV de reception signe',
+  'From: <'+recipient+'>','To: <'+recipient+'>','Subject: Renov Manager - =?UTF-8?B?'+Buffer.from('Réception des travaux signée').toString('base64')+'?=',
   'Message-ID: <'+job+'@renovmanager.invalid>',
   'MIME-Version: 1.0','Content-Type: multipart/mixed; boundary="'+boundary+'"','',
   '--'+boundary,'Content-Type: text/plain; charset=UTF-8','Content-Transfer-Encoding: base64','',
-  wrap(Buffer.from('Bonjour,\n\nVotre procès-verbal signé est en pièce jointe. Cette copie est destinée uniquement au compte manager.\n\nRenov Manager')),
+  wrap(Buffer.from('Bonjour,\n\nLe document signé de réception des travaux est en pièce jointe. Cette copie est destinée uniquement au compte manager.\n\nRenov Manager')),
   '--'+boundary,'Content-Type: application/pdf','Content-Transfer-Encoding: base64',
-  'Content-Disposition: attachment; filename="PV-reception-'+receipt+'.pdf"','',wrap(Buffer.from(pdf)),
+  'Content-Disposition: attachment; filename="Reception-des-travaux-'+receipt+'.pdf"','',wrap(Buffer.from(pdf)),
   '--'+boundary+'--','',
  ].join('\r\n');
  try{

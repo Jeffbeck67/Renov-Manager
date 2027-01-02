@@ -26,7 +26,7 @@ const tables = {
   detailed_quotes:[record({project_id:simpleProject,reference:'D-42',title:'Menuiserie',issued_on:'2026-11-14',total_ttc:320,lines:[{label:'Fenêtre oscillo-battante'}]})],
   project_receptions:[record({id:'54066d92-3eed-4452-a14b-565c471a9228',project_id:simpleProject,visit_date:'2026-12-10',notes:'Contrôle des façades'})],
   reception_reservations:[record({project_id:simpleProject,reception_id:'54066d92-3eed-4452-a14b-565c471a9228',title:'Poignée à remplacer'})],
-  reception_signed_records:[],
+  reception_signed_records:[],reception_manager_delivery:[],project_finance:[],
   task_quality_checks: [], task_reports: [], task_dependencies: [], materials: [], material_requests: [],
   memberships: [{ workspace_id, user_id: user.id, role: 'manager', active: true }],
 };
@@ -44,6 +44,7 @@ const toSegment = (data) => Buffer.from(JSON.stringify(data)).toString('base64ur
 
 function matches(row, params) {
   for (const [key, probe] of params) {
+    if(probe==='is.null'&&row[key]!=null)return false;
     if (probe.startsWith('eq.') && String(row[key]) !== probe.slice(3)) return false;
     if (probe.startsWith('in.(') && !probe.slice(4,-1).split(',').includes(String(row[key]))) return false;
     if (probe === 'is.null' && row[key] != null) return false;
@@ -106,9 +107,44 @@ async function handler(req, res) {
     }
     return send(project.id);
   }
+  const pvSnapshot=id=>{
+    const r=tables.project_receptions.find(x=>x.id===id);
+    const p=tables.projects.find(x=>x.id===r?.project_id);
+    if(!p||!r)return null;
+    const reserves=tables.reception_reservations.filter(x=>x.reception_id===id);
+    return {hash:(reserves.length+1).toString(16).padStart(64,'0'),data:{reception_id:id,workspace_id,project_id:p.id,
+      project:p.name,address:p.address??'Rue des travaux',client:'Marie Exemple',company:'Atelier fictif',
+      date:r.visit_date,status:r.status,notes:r.notes,reserves,
+      works:tables.tasks.filter(t=>t.project_id===p.id&&t.status==='done').map(t=>t.title)}};
+  };
+  if(request.pathname==='/rest/v1/rpc/open_project_reception'&&actor===user&&body.p_workspace===workspace_id){
+    const p=tables.projects.find(p=>p.id===body.p_project&&p.workspace_id===body.p_workspace);
+    if(!p)return send(null,403);
+    let visit=tables.project_receptions.find(r=>r.project_id===p.id);
+    if(!visit){
+      visit=record({project_id:p.id,visit_date:'2027-01-01',status:'draft',version:1});
+      tables.project_receptions.push(visit);
+    }
+    return send(visit.id);
+  }
+  const receipt=body.p_reception;
+  if(request.pathname==='/rest/v1/rpc/reception_signing_preview')return send(actor===user?pvSnapshot(receipt):null);
+  if(request.pathname==='/rest/v1/rpc/record_reception_signature'&&actor===user){
+    const preview=pvSnapshot(receipt);
+    if(!preview||preview.hash!==body.p_hash)return send({code:'40001',message:'reception_changed'},409);
+    if(tables.reception_signed_records.some(s=>s.reception_id===receipt))return send(null);
+    tables.reception_signed_records.push(record({reception_id:receipt,snapshot:structuredClone(preview.data),outcome:body.p_outcome,
+      signatory_client:body.p_client,signatory_manager:body.p_manager,client_signature:body.p_client_strokes,manager_signature:body.p_manager_strokes,
+      signed_at:new Date().toISOString(),content_hash:'a'.repeat(64)}));
+    return send(receipt);
+  }
   const hit = request.pathname.match(/^\/rest\/v1\/([a-z_]+)$/u);
   const table = hit && tables[hit[1]];
   if (table) {
+    if(['project_receptions','reception_reservations'].includes(hit[1])&&actor===user&&req.method==='POST'){
+      const row=record({version:1,...body});table.push(row);
+      return send(req.headers.accept===endpointObject?row:[row],201);
+    }
     if(hit[1]==='material_checklist_items') {
       if(actor!==user) return send({message:'Accès refusé'},403);
       if(req.method==='POST') {

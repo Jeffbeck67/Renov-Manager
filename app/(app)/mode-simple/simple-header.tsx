@@ -13,6 +13,7 @@ export default function SimpleHeader({ manager, title, caption, section }: {
     <nav aria-label="Mode simple" className={styles.nav}>
       <Link href="/mode-simple" aria-current={section === 'home' ? 'page' : undefined}><Tr text={manager ? 'À faire' : 'Mes tâches'}/></Link>
       {manager && <Link href="/mode-simple?section=chantiers" aria-current={section === 'projects' ? 'page' : undefined}><Tr text={"Chantiers"}/></Link>}
+      {manager&&<Link href="/gestion?tab=reception"><Tr text="Réception"/></Link>}
     </nav>
   </>;
 }

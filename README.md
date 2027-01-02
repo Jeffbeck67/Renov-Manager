@@ -2,6 +2,10 @@
 
 Application web (Next.js + Supabase), utilisable sur ordinateur et téléphone.
 
+## Version 4.3
+
+Voir le [guide de réception sur mobile](docs/reception-4.3.md). La version 4.3 nécessite la migration mobile_reception après la V4.2. Le PDF signé conserve la version des données relue par le client et le manager.
+
 ## Version 4.2
 
 Consulter le [guide de la version 4.2](docs/version-4.2.md) pour l’assistant bilingue, les listes, la séparation des environnements et les conditions de mise en ligne.

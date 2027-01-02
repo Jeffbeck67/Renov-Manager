@@ -115,7 +115,7 @@ export default function AssistantPanel({workspace,projects,active,planner}:{
   </div>
   <div hidden={mode!=='create'}><Planner {...planner} onLock={setBusy}/></div>
   {mode!=='create'&&<section className="rm-panel stack">
-   <h2>{report?t('Ajouter une note à une tâche','إضافة ملاحظة لمهمة'):docs?t('Devis, PV et comptes rendus','عروض الأسعار ومحاضر الاستلام والتقارير'):t('Interroger mes chantiers','استعلام عن مشاريعي')}</h2>
+   <h2>{report?t('Ajouter une note à une tâche','إضافة ملاحظة لمهمة'):docs?t('Devis, réceptions et comptes rendus','عروض الأسعار ومحاضر الاستلام والتقارير'):t('Interroger mes chantiers','استعلام عن مشاريعي')}</h2>
    {docs&&<>
     <p className="muted">{t('Recherchez dans cet espace ou ouvrez un PDF texte sur cet appareil. Le fichier reste dans cet onglet. Limites de 12 Mo et 100 pages, sans reconnaissance de scans.','ابحث في مساحة العمل أو افتح ملف PDF نصيا محليا. الحد ١٢ ميغابايت و١٠٠ صفحة، دون التعرف على الصور.')}</p>
     <label>{t('PDF local','ملف PDF محلي')}<input type="file" accept="application/pdf,.pdf" ref={upload} disabled={locked} onChange={e=>{

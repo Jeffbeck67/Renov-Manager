@@ -26,9 +26,9 @@ export async function sendManagerReceptionPdf(config: Config, job: string, recei
    method:'POST',redirect:'error',signal:AbortSignal.timeout(8500),
    headers:{Authorization:'Bearer '+config.key,'Content-Type':'application/json','Idempotency-Key':'renov-pv-manager/'+job},
    body:JSON.stringify({
-    from:config.sender,to:[config.recipient],subject:'Renov Manager : procès-verbal de réception signé',
-    text:'Bonjour,\n\nVotre procès-verbal de réception signé est joint à ce message. Cette copie est destinée au compte manager.\n\nRenov Manager',
-    attachments:[{filename:'PV-reception-'+receipt+'.pdf',content:Buffer.from(pdf).toString('base64')}],
+    from:config.sender,to:[config.recipient],subject:'Renov Manager · Réception des travaux signée',
+    text:'Bonjour,\n\nLe document signé de réception des travaux est joint à ce message. Cette copie est destinée au compte manager.\n\nRenov Manager',
+    attachments:[{filename:'Reception-des-travaux-'+receipt+'.pdf',content:Buffer.from(pdf).toString('base64')}],
    }),
   });
   const result=await r.json().catch(()=>null);
